@@ -87,9 +87,7 @@ const makeSilentWav = (): Uint8Array => {
 export interface AudioDecodeEngineOptions {
   /** Override the module resolution. Default: `import('audio-decode')`. */
   audioDecode?: () =>
-    | AudioDecodeFn
-    | { default: AudioDecodeFn }
-    | Promise<AudioDecodeFn | { default: AudioDecodeFn }>
+    AudioDecodeFn | { default: AudioDecodeFn } | Promise<AudioDecodeFn | { default: AudioDecodeFn }>
 }
 
 /**

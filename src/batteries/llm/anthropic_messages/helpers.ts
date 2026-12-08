@@ -250,8 +250,7 @@ export const renderAnthropicToolCallResult = async (input: {
       ? input.results
       : undefined
   let body:
-    | string
-    | Array<AnthropicTextBlockParam | AnthropicImageBlockParam | AnthropicDocumentBlockParam>
+    string | Array<AnthropicTextBlockParam | AnthropicImageBlockParam | AnthropicDocumentBlockParam>
   if (mediaList) {
     body = []
     for (const media of mediaList) {
@@ -267,9 +266,7 @@ export const renderAnthropicToolCallResult = async (input: {
           (
             block
           ): block is
-            | AnthropicImageBlockParam
-            | AnthropicDocumentBlockParam
-            | AnthropicTextBlockParam =>
+            AnthropicImageBlockParam | AnthropicDocumentBlockParam | AnthropicTextBlockParam =>
             block.type === 'text' || block.type === 'image' || block.type === 'document'
         )
       )

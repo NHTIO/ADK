@@ -681,11 +681,7 @@ export const buildOllamaHistory = async (input: {
           rendered = await input.renderOllamaToolCallResult({
             toolCall: tc,
             results: tc.results as
-              | Tokenizable
-              | SpooledArtifact
-              | SpooledArtifact[]
-              | Media
-              | Media[],
+              Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
             tool: tool as Tool | ArtifactTool | undefined,
             renderUntrustedContent: input.renderUntrustedContent,
             renderTrustedContent: input.renderTrustedContent,

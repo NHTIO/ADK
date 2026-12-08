@@ -291,11 +291,7 @@ export class OllamaAdapter {
         const rendered = await resolvedHelpers.renderOllamaToolCallResult({
           toolCall: tc,
           results: tc.results as
-            | Tokenizable
-            | SpooledArtifact
-            | SpooledArtifact[]
-            | Media
-            | Media[],
+            Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
           tool: ctx.tools.get(tc.tool) as Tool | ArtifactTool | undefined,
           renderUntrustedContent: resolvedHelpers.renderUntrustedContent,
           renderTrustedContent: resolvedHelpers.renderTrustedContent,

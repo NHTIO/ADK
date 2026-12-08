@@ -59,8 +59,7 @@ type AdkEncodableSnapshot = unknown
  * Lazy-loaded promise for the `fast-xml-parser` module, cached at module scope.
  */
 let xmlParserPromise:
-  | Promise<{ XMLParser: typeof XMLParser; XMLBuilder: typeof XMLBuilder }>
-  | undefined
+  Promise<{ XMLParser: typeof XMLParser; XMLBuilder: typeof XMLBuilder }> | undefined
 
 /**
  * Lazily import and cache the `fast-xml-parser` module with battery-scoped error handling.

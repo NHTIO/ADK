@@ -22,12 +22,7 @@ import type { GpuBudget } from './gpu_budget'
 
 /** The coarse lifecycle phases a battery transitions through. */
 export type BatteryLifecyclePhase =
-  | 'loading'
-  | 'compiling'
-  | 'ready'
-  | 'generating'
-  | 'complete'
-  | 'error'
+  'loading' | 'compiling' | 'ready' | 'generating' | 'complete' | 'error'
 
 /** Which battery emitted a lifecycle report. */
 export type BatteryLifecycleBattery =

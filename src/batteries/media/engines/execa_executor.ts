@@ -75,8 +75,7 @@ export interface ExecaLike {
 
 /** Resolver forms accepted for the execa module. */
 export type ExecaResolver =
-  | ExecaLike
-  | (() => ExecaLike | { execa: ExecaLike } | Promise<ExecaLike | { execa: ExecaLike }>)
+  ExecaLike | (() => ExecaLike | { execa: ExecaLike } | Promise<ExecaLike | { execa: ExecaLike }>)
 
 /** Options for {@link execaExecutor}. */
 export interface ExecaExecutorOptions {
@@ -331,8 +330,7 @@ const createEscalation = (config: {
       if (state !== 'armed') return Promise.resolve()
       waiting = true
       const timer = deadlineTimer as
-        | (ReturnType<typeof setTimeout> & { ref?: () => void })
-        | undefined
+        (ReturnType<typeof setTimeout> & { ref?: () => void }) | undefined
       timer?.ref?.()
       const probe = (): void => {
         if (state !== 'armed') return

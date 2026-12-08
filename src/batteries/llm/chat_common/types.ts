@@ -231,10 +231,7 @@ export interface ThoughtAttrs {
  * Name of a system-prompt content bucket whose render order is configurable.
  */
 export type ChatCompletionsBucketLabel =
-  | 'standingInstructions'
-  | 'memories'
-  | 'retrievables'
-  | 'timeline'
+  'standingInstructions' | 'memories' | 'retrievables' | 'timeline'
 
 /**
  * Ordered list of {@link ChatCompletionsBucketLabel}s controlling the sequence in which content

@@ -1089,8 +1089,7 @@ export interface PredicateContext {
 }
 /** A cell's decision, in the shape the node kind that asked for it expects. */
 export type PredicateVerdict =
-  | { kind: 'branch'; matched: boolean }
-  | { kind: 'select'; caseLabel: string | null } // null → the 'default' handle
+  { kind: 'branch'; matched: boolean } | { kind: 'select'; caseLabel: string | null } // null → the 'default' handle
 
 /**
  * One unit of authority a `call` node claims. Approval binds the canonicalised union of every claim
@@ -1232,10 +1231,7 @@ export interface PlanTemplate {
 
 /** A plan node whose staged values may additionally contain template holes. */
 export type TemplateArgValue =
-  | ArgValue
-  | ParamRef
-  | TemplateArgValue[]
-  | { [k: string]: TemplateArgValue }
+  ArgValue | ParamRef | TemplateArgValue[] | { [k: string]: TemplateArgValue }
 /** A `PlanNode` whose definition may additionally contain template holes. */
 export type TemplateNode = Omit<PlanNode, 'definition'> & {
   definition: TemplateDefinitionOf<PlanNode['definition']>
@@ -1398,8 +1394,7 @@ export interface FreezeInputs {
  * later re-read or the parent is archived.
  */
 export type PlanProvenance =
-  | ({ kind: 'clone' } & ClonedFrom)
-  | ({ kind: 'template' } & InstantiatedFrom)
+  ({ kind: 'clone' } & ClonedFrom) | ({ kind: 'template' } & InstantiatedFrom)
 
 /** A clone's lineage. */
 export interface ClonedFrom {

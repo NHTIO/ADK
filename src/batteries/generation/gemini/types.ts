@@ -92,8 +92,7 @@ export interface GeminiEditOptions extends EditOptions {
  * hits Google directly.
  */
 export type GeminiRequestPart =
-  | { text: string }
-  | { inlineData: { mimeType: string; data: string } }
+  { text: string } | { inlineData: { mimeType: string; data: string } }
 
 /**
  * A single entry in the `contents` array of a `generateContent` request.

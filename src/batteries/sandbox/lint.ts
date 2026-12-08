@@ -48,9 +48,9 @@ const literalKey = (prop: TSESTree.Property): string | undefined => {
 const propertyNamed = (
   obj: TSESTree.ObjectExpression,
   name: string
-): TSESTree.Property | undefined =>
+): TSESTree.ObjectExpressionProperty | undefined =>
   obj.properties.find(
-    (p): p is TSESTree.Property => p.type === 'Property' && literalKey(p) === name
+    (p): p is TSESTree.ObjectExpressionProperty => p.type === 'Property' && literalKey(p) === name
   )
 
 const isTrueLiteral = (node: TSESTree.Node): boolean =>

@@ -192,8 +192,7 @@ export type GuestLogEvent = {
 }
 /** Delivery and emission framing for guest logs. */
 export type GuestLogFraming = (
-  | { logsComplete: true }
-  | { logsComplete: false; logsThrough: number }
+  { logsComplete: true } | { logsComplete: false; logsThrough: number }
 ) & {
   logs: GuestLogEvent[]
   logsCapped: boolean

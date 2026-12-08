@@ -447,11 +447,7 @@ export class OpenAIResponsesAdapter {
         const rendered = await resolvedHelpers.renderOpenAIResponsesToolCallResult({
           toolCall: tc,
           results: tc.results as
-            | Tokenizable
-            | SpooledArtifact
-            | SpooledArtifact[]
-            | Media
-            | Media[],
+            Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
           tool: ctx.tools.get(tc.tool) as Tool | ArtifactTool | undefined,
           renderUntrustedContent: resolvedHelpers.renderUntrustedContent,
           renderTrustedContent: resolvedHelpers.renderTrustedContent,
@@ -519,8 +515,7 @@ export class OpenAIResponsesAdapter {
                 ? ''
                 : (
                     ((renderedMsg as { content?: unknown }).content as
-                      | Array<{ type: string; text?: string }>
-                      | undefined) ?? []
+                      Array<{ type: string; text?: string }> | undefined) ?? []
                   )
                     .filter((b) => b.type === 'input_text')
                     .map((b) => b.text ?? '')

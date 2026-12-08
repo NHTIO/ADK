@@ -28,12 +28,7 @@ import { isObject } from '@nhtio/adk/guards'
 
 /** A JSON-serialisable value — the shape of parsed tool-call arguments. */
 export type JsonValue =
-  | string
-  | number
-  | boolean
-  | null
-  | JsonValue[]
-  | { [key: string]: JsonValue }
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }
 
 /** A single tool call extracted from model output. `arguments` is a parsed object, never a string. */
 export interface ParsedToolCall {

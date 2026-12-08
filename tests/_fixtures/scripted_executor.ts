@@ -251,7 +251,6 @@ export function scriptedExecutor<S extends ScriptStore>(
     await scriptStep(steps[idx], resolvedStore)(ctx, helpers)
   }
   ;(exec as ScriptedExecutor<S | InMemorySpoolStore>).store = resolvedStore as
-    | S
-    | InMemorySpoolStore
+    S | InMemorySpoolStore
   return exec as ScriptedExecutor<S | InMemorySpoolStore>
 }

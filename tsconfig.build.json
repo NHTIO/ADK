@@ -3,6 +3,7 @@
   "include": ["**/src/**/*.ts", "./vite-env.d.ts"],
   "compilerOptions": {
     "skipLibCheck": true,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "emitDeclarationOnly": true,
     "declaration": true,
     "stripInternal": true,

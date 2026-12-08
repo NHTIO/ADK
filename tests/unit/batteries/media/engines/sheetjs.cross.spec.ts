@@ -21,8 +21,7 @@ const makeSheet = (bookType: string, rows: unknown[][]): Uint8Array => {
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Sheet1')
   const out = XLSX.write(wb, { bookType: bookType as XLSX.BookType, type: 'array' }) as
-    | ArrayBuffer
-    | Uint8Array
+    ArrayBuffer | Uint8Array
   return ArrayBuffer.isView(out) ? out : new Uint8Array(out)
 }
 

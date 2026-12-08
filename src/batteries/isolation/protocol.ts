@@ -28,8 +28,7 @@ import type { PortLike } from './types'
  * Node transports ignore it.
  */
 export type WireValue =
-  | { enc: 'raw'; v: unknown; transfer?: unknown[] }
-  | { enc: 'nhtio'; v: string }
+  { enc: 'raw'; v: unknown; transfer?: unknown[] } | { enc: 'nhtio'; v: string }
 
 /**
  * An error as it crosses the wire. `message`/`name`/`stack` are ALWAYS present baseline string fields
@@ -339,8 +338,7 @@ export class HostEndpoint {
   hostresult(
     id: string,
     result:
-      | { ok: true; value: WireValue | string }
-      | { ok: false; error?: WireError; value?: string }
+      { ok: true; value: WireValue | string } | { ok: false; error?: WireError; value?: string }
   ): void {
     if (this.#terminated) return
     this.#send({ t: 'hostresult', id, ...result })
@@ -411,8 +409,7 @@ export interface GuestEndpointHooks {
   onHostResult?: (
     id: string,
     result:
-      | { ok: true; value: WireValue | string }
-      | { ok: false; error?: WireError; value?: string }
+      { ok: true; value: WireValue | string } | { ok: false; error?: WireError; value?: string }
   ) => void
   /** A `stream:start` envelope arrived — the handler pushes deltas via the returned sink. */
   onStreamStart?: (id: string, stream: string, args: WireValue[], signal: AbortSignal) => void

@@ -39,11 +39,7 @@ export type ReasoningParserFn = (rawText: string) => ReasoningParseResult
 
 /** The bundled reasoning parser names, plus `'auto'` (try-all) and `'none'` (disable). */
 export type ReasoningParserName =
-  | 'auto'
-  | 'think_tag'
-  | 'harmony_analysis'
-  | 'gemma_channel'
-  | 'none'
+  'auto' | 'think_tag' | 'harmony_analysis' | 'gemma_channel' | 'none'
 
 /**
  * Options shared by the bundled reasoning parsers.

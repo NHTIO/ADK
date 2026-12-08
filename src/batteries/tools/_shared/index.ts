@@ -73,8 +73,7 @@ export type ArtifactResolver =
 
 /** The sync subset of {@link ArtifactResolver} — a constructor or a sync resolver (no Promise). */
 export type SyncArtifactResolver =
-  | SpooledArtifactCtor
-  | (() => SpooledArtifactCtor | { default: SpooledArtifactCtor })
+  SpooledArtifactCtor | (() => SpooledArtifactCtor | { default: SpooledArtifactCtor })
 
 /** Unwrap a resolved value that may be a module namespace whose `default` is the constructor. */
 const unwrapDefault = (value: unknown): unknown => {

@@ -1238,8 +1238,7 @@ export class DispatchContext {
   declare readonly fetchTools: () => Tool[] | Promise<Tool[]>
   /** Refreshes and returns standing instructions. */
   declare readonly refreshStandingInstructions: () =>
-    | (string | Tokenizable)[]
-    | Promise<(string | Tokenizable)[]>
+    (string | Tokenizable)[] | Promise<(string | Tokenizable)[]>
   /** Stores a new standing instruction in the local Set and persistence layer. */
   declare readonly storeStandingInstruction: (v: string | Tokenizable) => Promise<void>
   /** Updates an existing standing instruction in the local Set and persistence layer. */

@@ -66,7 +66,8 @@ const noModelInToolHandlerRule = createRule({
         if (!arg || arg.type !== 'ObjectExpression') return
 
         const handlerProp = arg.properties.find(
-          (p): p is TSESTree.Property => p.type === 'Property' && literalKey(p) === 'handler'
+          (p): p is TSESTree.ObjectExpressionProperty =>
+            p.type === 'Property' && literalKey(p) === 'handler'
         )
         if (!handlerProp || !isFunctionNode(handlerProp.value)) return
         const handler = handlerProp.value

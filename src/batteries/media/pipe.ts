@@ -353,11 +353,9 @@ export const parsePipeRaw = (input: string): RawSegment[] => {
  * @returns The structural plan (args carried as parsed, json args still strings).
  */
 export const lowerSegments = (segments: RawSegment[]): MediaPlan => ({
-  steps: segments.map(
-    (seg): MediaStep => ({
-      verb: seg.verb,
-      args: Object.fromEntries(Array.from(seg.args.entries(), ([k, v]) => [k, v.value])),
-      span: seg.span,
-    })
-  ),
+  steps: segments.map((seg): MediaStep => ({
+    verb: seg.verb,
+    args: Object.fromEntries(Array.from(seg.args.entries(), ([k, v]) => [k, v.value])),
+    span: seg.span,
+  })),
 })

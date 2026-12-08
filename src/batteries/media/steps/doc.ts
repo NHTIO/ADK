@@ -271,8 +271,7 @@ const redactPdf = async (
   for (const field of metadataFields) {
     try {
       const infoDict = doc.context.lookup(doc.context.trailerInfo.Info) as
-        | { get?: (n: unknown) => unknown; set?: (n: unknown, v: unknown) => void }
-        | undefined
+        { get?: (n: unknown) => unknown; set?: (n: unknown, v: unknown) => void } | undefined
       if (infoDict && typeof infoDict.get === 'function' && typeof infoDict.set === 'function') {
         if (infoDict.get(PDFName.of(field))) infoDict.set(PDFName.of(field), PDFString.of(''))
       }
@@ -282,8 +281,7 @@ const redactPdf = async (
   }
   try {
     const catalog = doc.context.lookup(doc.context.trailerInfo.Root) as
-      | { get?: (n: unknown) => unknown; delete?: (n: unknown) => void }
-      | undefined
+      { get?: (n: unknown) => unknown; delete?: (n: unknown) => void } | undefined
     if (catalog && typeof catalog.get === 'function' && typeof catalog.delete === 'function') {
       if (catalog.get(PDFName.of('Metadata'))) catalog.delete(PDFName.of('Metadata'))
     }

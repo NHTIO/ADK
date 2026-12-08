@@ -45,10 +45,7 @@ export type SSEFrame =
  * carries `done: true`, not by a separate sentinel frame.
  */
 export type NdjsonFrame =
-  | { json: unknown }
-  | { raw: string }
-  | { delayMs: number }
-  | { error: string | Error }
+  { json: unknown } | { raw: string } | { delayMs: number } | { error: string | Error }
 
 /** Programmatic representation of one HTTP response. */
 export interface CassetteResponse {

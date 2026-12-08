@@ -153,6 +153,10 @@ readFile(packageJsonPath, 'utf-8').then(async (packageJson) => {
   delete parsedPackageJson.files
   delete parsedPackageJson.resolutions
   delete parsedPackageJson.nonExternal
+  // Repo tooling constraints are not library runtime requirements: strip them from the
+  // published manifest so consumers are not gated on our build-tool versions.
+  delete parsedPackageJson.engines
+  delete parsedPackageJson.packageManager
 
   const repository = process.env.GITHUB_MIRROR_REPOSITORY?.replace(/^\/+|\/+$/g, '')
   const serverJson: Record<string, unknown> = {

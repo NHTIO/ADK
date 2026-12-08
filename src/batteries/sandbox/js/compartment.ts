@@ -59,12 +59,10 @@ export const createCompartmentRuntime = async (
     try {
       realm.lockdown()
     } catch (error) {
-      if (
-        !(
-          isInstanceOf(error, 'TypeError', TypeError) &&
-          String(error).includes('SES_ALREADY_LOCKED_DOWN')
-        )
-      )
+      if (!(
+        isInstanceOf(error, 'TypeError', TypeError) &&
+        String(error).includes('SES_ALREADY_LOCKED_DOWN')
+      ))
         throw error
     }
     ;(realm as typeof realm & { __adkSesLocked?: boolean }).__adkSesLocked = true

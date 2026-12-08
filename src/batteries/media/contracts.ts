@@ -50,8 +50,7 @@ import { isObject } from '@nhtio/adk/guards'
  * is cheap; heavy peer dependencies load lazily inside capability methods.
  */
 export type EngineResolver<T = MediaEngine> =
-  | T
-  | (() => T | { default: T } | Promise<T | { default: T }>)
+  T | (() => T | { default: T } | Promise<T | { default: T }>)
 
 /** Common result shape for engines that transform bytes to bytes. */
 export interface EngineBytesResult {

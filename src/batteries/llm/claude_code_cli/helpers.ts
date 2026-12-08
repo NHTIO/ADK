@@ -587,11 +587,7 @@ export const buildClaudeCodeCliPrompt = async (input: {
           rendered = await input.renderClaudeCodeCliToolCallResult({
             toolCall: tc,
             results: tc.results as
-              | Tokenizable
-              | SpooledArtifact
-              | SpooledArtifact[]
-              | Media
-              | Media[],
+              Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
             tool: tool as Tool | ArtifactTool | undefined,
             renderUntrustedContent: input.renderUntrustedContent,
             renderTrustedContent: input.renderTrustedContent,

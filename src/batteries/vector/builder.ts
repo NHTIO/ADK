@@ -62,9 +62,7 @@ export interface PlanSink {
  * `[field, config]` tuple, or a `{ field: config }` map selecting and configuring projected fields.
  */
 export type SelectArg =
-  | string
-  | [string, Record<string, unknown>]
-  | Record<string, Record<string, unknown> | true>
+  string | [string, Record<string, unknown>] | Record<string, Record<string, unknown> | true>
 
 /**
  * A callback that receives a fresh filter-only builder, used to express a parenthesized group of

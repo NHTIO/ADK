@@ -11,16 +11,7 @@ import type { EncodableValue } from './types'
  * legal set, so a branch/select author cannot smuggle an operator no cell implements.
  */
 export type PredicateOp =
-  | 'eq'
-  | 'ne'
-  | 'lt'
-  | 'lte'
-  | 'gt'
-  | 'gte'
-  | 'in'
-  | 'contains'
-  | 'truthy'
-  | 'exists'
+  'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte' | 'in' | 'contains' | 'truthy' | 'exists'
 
 /**
  * A leaf predicate: read `path` from the readable context and compare it with `op`.
@@ -168,8 +159,7 @@ const isSingleForm = (v: object): boolean => {
  * model-addressed reason naming the fix.
  */
 export type ParsePredicateResult =
-  | { ok: true; predicate: StructuredPredicate }
-  | { ok: false; reason: string }
+  { ok: true; predicate: StructuredPredicate } | { ok: false; reason: string }
 
 /**
  * The deepest combinator nesting a structured predicate may carry.

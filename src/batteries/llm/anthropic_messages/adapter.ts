@@ -488,11 +488,7 @@ export class AnthropicMessagesAdapter {
         const rendered = await resolvedHelpers.renderAnthropicToolCallResult({
           toolCall: tc,
           results: tc.results as
-            | Tokenizable
-            | SpooledArtifact
-            | SpooledArtifact[]
-            | Media
-            | Media[],
+            Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
           tool: ctx.tools.get(tc.tool) as Tool | ArtifactTool | undefined,
           renderUntrustedContent: resolvedHelpers.renderUntrustedContent,
           renderTrustedContent: resolvedHelpers.renderTrustedContent,
@@ -1144,11 +1140,9 @@ export class AnthropicMessagesAdapter {
               messages: wireMessages,
             })
             const firstThinking = thinkingBlocks.find(([, b]) => b.kind === 'thinking') as
-              | [number, ThinkingBlockState]
-              | undefined
+              [number, ThinkingBlockState] | undefined
             const firstRedacted = thinkingBlocks.find(([, b]) => b.kind === 'redacted_thinking') as
-              | [number, RedactedThinkingBlockState]
-              | undefined
+              [number, RedactedThinkingBlockState] | undefined
             const payload: AnthropicThinkingReplayPayload | undefined = firstThinking
               ? {
                   variant: 'thinking',

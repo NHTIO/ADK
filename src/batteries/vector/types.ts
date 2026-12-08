@@ -14,12 +14,7 @@ export type DistanceMetric = 'cosine' | 'dot' | 'euclidean'
 
 /** A metadata value may be a primitive, null, or a nested object/array of such values. */
 export type VectorMetadataValue =
-  | string
-  | number
-  | boolean
-  | null
-  | VectorMetadataValue[]
-  | { [k: string]: VectorMetadataValue }
+  string | number | boolean | null | VectorMetadataValue[] | { [k: string]: VectorMetadataValue }
 
 /** A flat or nested object mapping metadata keys to values. */
 export type VectorMetadata = Record<string, VectorMetadataValue>

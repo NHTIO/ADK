@@ -106,8 +106,7 @@ export interface WrapperRunCommand {
 
 /** One MCP content block a tool-call response may carry. */
 export type WrapperToolResultContentBlock =
-  | { type: 'text'; text: string }
-  | { type: 'image'; data: string; mimeType: string }
+  { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 
 /**
  * The adapter's answer to a `tool_call_request` — a finished `CallToolResult`-shaped payload the
@@ -135,9 +134,7 @@ export interface WrapperShutdownCommand {
 
 /** The full adapter→wrapper command union. */
 export type WrapperCommand =
-  | WrapperRunCommand
-  | WrapperToolCallResponseCommand
-  | WrapperShutdownCommand
+  WrapperRunCommand | WrapperToolCallResponseCommand | WrapperShutdownCommand
 
 // ─── Wrapper → adapter events ──────────────────────────────────────────────
 

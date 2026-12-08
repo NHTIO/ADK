@@ -232,8 +232,7 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
       const fn = (implementation as Record<string, (...a: unknown[]) => unknown>)[streamName]
       const handle: StreamHandle = { signal }
       const source = (await fn(...decodedArgs, handle)) as
-        | ReadableStream<unknown>
-        | AsyncIterable<unknown>
+        ReadableStream<unknown> | AsyncIterable<unknown>
       const reader = toStreamReader(source)
       openStreams.set(id, { cancel: reader.cancel })
       while (true) {

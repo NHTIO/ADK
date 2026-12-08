@@ -72,8 +72,7 @@ const absentNamespace = () => {
 const deleteNamespaceRemovesNamespace = () => {
   fake.deleteNamespace.mockImplementation(async (name: string) => {
     const stats = (await fake.describeIndexStats()) as
-      | { namespaces?: Record<string, unknown> }
-      | undefined
+      { namespaces?: Record<string, unknown> } | undefined
     if (stats?.namespaces) delete stats.namespaces[name]
     absentNamespace()
   })
@@ -424,8 +423,7 @@ describe('PineconeVectorStore.dropCollection', () => {
     // succeed, and reclaim the namespace — proving the inference was NOT cached.
     fake.deleteNamespace.mockImplementation(async (name: string) => {
       const stats = (await fake.describeIndexStats()) as
-        | { namespaces?: Record<string, unknown> }
-        | undefined
+        { namespaces?: Record<string, unknown> } | undefined
       if (stats?.namespaces) delete stats.namespaces[name]
       absentNamespace()
     })

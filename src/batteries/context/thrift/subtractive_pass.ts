@@ -707,7 +707,7 @@ export const subtractToFit = (
       break
     }
   }
-  for (let i = 0; i < ws.messages.length && total() > budget; ) {
+  for (let i = 0; i < ws.messages.length && total() > budget;) {
     if (isEphemeral(ws.messages[i]) && i !== lastEphIdx) {
       ws.messages.splice(i, 1)
       if (i < lastEphIdx) lastEphIdx-- // index shifted left by the removal
@@ -764,7 +764,7 @@ export const subtractToFit = (
       break
     }
   }
-  for (let i = 0; i < ws.thoughts.length && total() > budget; ) {
+  for (let i = 0; i < ws.thoughts.length && total() > budget;) {
     if (!isProtectedThought(ws.thoughts[i]) && i !== lastSheddableThoughtIdx) {
       ws.thoughts.splice(i, 1)
       if (i < lastSheddableThoughtIdx) lastSheddableThoughtIdx-- // index shifted left by the removal

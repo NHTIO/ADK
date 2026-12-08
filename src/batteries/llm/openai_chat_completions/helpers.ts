@@ -857,11 +857,7 @@ export const buildChatCompletionsHistory = async (input: {
           rendered = await input.renderChatCompletionsToolCallResult({
             toolCall: tc,
             results: tc.results as
-              | Tokenizable
-              | SpooledArtifact
-              | SpooledArtifact[]
-              | Media
-              | Media[],
+              Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
             tool: tool as Tool | ArtifactTool | undefined,
             renderUntrustedContent: input.renderUntrustedContent,
             renderTrustedContent: input.renderTrustedContent,

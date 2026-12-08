@@ -96,8 +96,7 @@ const runGuardOverLeg = async (scenario: OrderingScenario, leg: OrderingLeg) => 
     ctx,
     next,
     result: values.get(ORDERING_GUARD_RESULT_STASH_KEY) as
-      | { unrepaired: unknown[]; advisories: unknown[] }
-      | undefined,
+      { unrepaired: unknown[]; advisories: unknown[] } | undefined,
   }
 }
 

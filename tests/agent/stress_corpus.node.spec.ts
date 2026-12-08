@@ -55,12 +55,7 @@ const RETRY_ATTEMPTS = Number(process.env.ADK_RETRY_ATTEMPTS) || 1
 // GLM-5.2 on DigitalOcean emits no reasoning_content at all without it). Only meaningful when
 // ADK_ADAPTER=openai; the Ollama battery has no equivalent knob (see ollama_adapter_factory notes).
 const REASONING_EFFORT = (process.env.ADK_REASONING_EFFORT || undefined) as
-  | 'none'
-  | 'minimal'
-  | 'low'
-  | 'medium'
-  | 'high'
-  | undefined
+  'none' | 'minimal' | 'low' | 'medium' | 'high' | undefined
 const IS_REMOTE = !!process.env.TEST_OLLAMA_BASE_URL
 const RUN = process.env.TEST_OLLAMA_AGENT === '1'
 const THREAD_FILTER = process.env.ADK_THREAD || null

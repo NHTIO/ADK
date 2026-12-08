@@ -76,11 +76,7 @@ export type TransformersJsTtsModelSource = (req: {
   repo: string
   filename: string
 }) =>
-  | Promise<Uint8Array | string | Response | undefined>
-  | Uint8Array
-  | string
-  | Response
-  | undefined
+  Promise<Uint8Array | string | Response | undefined> | Uint8Array | string | Response | undefined
 
 /**
  * Factory for lazily creating a text-to-audio pipeline. Defaults to a dynamic import of

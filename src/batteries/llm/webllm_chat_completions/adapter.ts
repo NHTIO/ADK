@@ -445,11 +445,7 @@ export class WebLLMChatCompletionsAdapter {
         const rendered = await resolvedHelpers.renderChatCompletionsToolCallResult({
           toolCall: tc,
           results: tc.results as
-            | Tokenizable
-            | SpooledArtifact
-            | SpooledArtifact[]
-            | Media
-            | Media[],
+            Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
           tool: ctx.tools.get(tc.tool) as Tool | ArtifactTool | undefined,
           renderUntrustedContent: resolvedHelpers.renderUntrustedContent,
           renderTrustedContent: resolvedHelpers.renderTrustedContent,
@@ -696,8 +692,7 @@ export class WebLLMChatCompletionsAdapter {
         const engine = await this.#resolveEngine(merged)
         emitLifecycle(merged, 'webllm', merged.model, 'generating')
         completion = (await engine.chat.completions.create(body as never)) as
-          | ChatCompletionsResponse
-          | AsyncIterable<ChatCompletionsChunk>
+          ChatCompletionsResponse | AsyncIterable<ChatCompletionsChunk>
       } catch (err) {
         helpers.log.error({
           kind: 'webllm-engine-error',
@@ -732,8 +727,7 @@ export class WebLLMChatCompletionsAdapter {
         // self-correct on the next iteration.
         let args: Record<string, unknown> = {}
         let parseError:
-          | InstanceType<typeof E_WEBLLM_CHAT_COMPLETIONS_INVALID_TOOL_CALL_ARGS>
-          | undefined
+          InstanceType<typeof E_WEBLLM_CHAT_COMPLETIONS_INVALID_TOOL_CALL_ARGS> | undefined
         if (call.args && call.args.length > 0) {
           try {
             const parsed: unknown = JSON.parse(call.args)

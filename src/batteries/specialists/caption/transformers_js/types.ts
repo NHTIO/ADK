@@ -61,11 +61,7 @@ export type TransformersJsCaptionModelSource = (req: {
   repo: string
   filename: string
 }) =>
-  | Promise<Uint8Array | string | Response | undefined>
-  | Uint8Array
-  | string
-  | Response
-  | undefined
+  Promise<Uint8Array | string | Response | undefined> | Uint8Array | string | Response | undefined
 
 /**
  * Factory for lazily creating an image-to-text pipeline. Defaults to a dynamic import of

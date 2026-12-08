@@ -129,11 +129,7 @@ export type TransformersJsGenerationModelSource = (req: {
   repo: string
   filename: string
 }) =>
-  | Promise<Uint8Array | string | Response | undefined>
-  | Uint8Array
-  | string
-  | Response
-  | undefined
+  Promise<Uint8Array | string | Response | undefined> | Uint8Array | string | Response | undefined
 
 /**
  * Factory for lazily creating the Janus model. Defaults to a dynamic import of

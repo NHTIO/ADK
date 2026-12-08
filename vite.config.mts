@@ -319,7 +319,8 @@ export default defineConfig(async ({ mode }) => {
     },
     test: {
       // Settings here apply to every project unless explicitly overridden.
-      dangerouslyIgnoreUnhandledErrors: true,
+      // Unhandled errors fail the run in CI; locally they are reported but tolerated.
+      dangerouslyIgnoreUnhandledErrors: !process.env.CI,
       reporters: process.env.CI ? ['default', 'junit'] : ['default'],
       outputFile: {
         junit: resolve(BASE_DIR, 'junit.xml'),

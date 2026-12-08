@@ -83,8 +83,7 @@ import type {
 } from './types'
 
 type OutboundContentBlock =
-  | { type: 'text'; text: string }
-  | { type: 'image'; data: string; mimeType: string }
+  { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }
 
 // ─── wrapper path resolution (Decision C) ──────────────────────────────────────
 
@@ -700,11 +699,7 @@ export class ClaudeCodeCliAdapter {
         const rendered = await resolvedHelpers.renderClaudeCodeCliToolCallResult({
           toolCall: tc,
           results: tc.results as
-            | Tokenizable
-            | SpooledArtifact
-            | SpooledArtifact[]
-            | Media
-            | Media[],
+            Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
           tool: ctx.tools.get(tc.tool) as Tool | undefined,
           renderUntrustedContent: resolvedHelpers.renderUntrustedContent,
           renderTrustedContent: resolvedHelpers.renderTrustedContent,

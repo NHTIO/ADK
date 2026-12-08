@@ -151,9 +151,7 @@ export interface ConverseToolSpec {
 
 /** Forces, permits, or forbids tool use. */
 export type ConverseToolChoice =
-  | { auto: Record<string, never> }
-  | { any: Record<string, never> }
-  | { tool: { name: string } }
+  { auto: Record<string, never> } | { any: Record<string, never> } | { tool: { name: string } }
 
 /**
  * Tool configuration.

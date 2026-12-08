@@ -16,12 +16,7 @@
  * superset, so any `LocatorValue` is trivially encodable when the descriptor is serialised.
  */
 export type LocatorValue =
-  | string
-  | number
-  | boolean
-  | null
-  | LocatorValue[]
-  | { [key: string]: LocatorValue }
+  string | number | boolean | null | LocatorValue[] | { [key: string]: LocatorValue }
 
 /**
  * A tagged, serialisable description of *where* a reader's bytes live — never the bytes themselves.

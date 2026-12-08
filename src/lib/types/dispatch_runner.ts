@@ -360,12 +360,7 @@ export type DeltaOp = 'store' | 'mutate' | 'delete'
  * @internal
  */
 export type DeltaType =
-  | 'standingInstruction'
-  | 'memory'
-  | 'retrievable'
-  | 'message'
-  | 'thought'
-  | 'toolCall'
+  'standingInstruction' | 'memory' | 'retrievable' | 'message' | 'thought' | 'toolCall'
 
 /**
  * A single queued mutation awaiting application to a parent `TurnContext`. The `value` field is

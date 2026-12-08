@@ -388,11 +388,7 @@ export class OpenAIChatCompletionsAdapter {
         const rendered = await resolvedHelpers.renderChatCompletionsToolCallResult({
           toolCall: tc,
           results: tc.results as
-            | Tokenizable
-            | SpooledArtifact
-            | SpooledArtifact[]
-            | Media
-            | Media[],
+            Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
           tool: ctx.tools.get(tc.tool) as Tool | ArtifactTool | undefined,
           renderUntrustedContent: resolvedHelpers.renderUntrustedContent,
           renderTrustedContent: resolvedHelpers.renderTrustedContent,
@@ -831,8 +827,7 @@ export class OpenAIChatCompletionsAdapter {
         // self-correct on the next iteration.
         let args: Record<string, unknown> = {}
         let parseError:
-          | InstanceType<typeof E_OPENAI_CHAT_COMPLETIONS_INVALID_TOOL_CALL_ARGS>
-          | undefined
+          InstanceType<typeof E_OPENAI_CHAT_COMPLETIONS_INVALID_TOOL_CALL_ARGS> | undefined
         if (call.args && call.args.length > 0) {
           try {
             const parsed: unknown = JSON.parse(call.args)

@@ -275,8 +275,7 @@ export class Tool<A extends SpooledArtifact = SpooledArtifact> {
     this.#inputSchema = resolved.inputSchema
     this.#handler = resolved.handler
     this.#artifactConstructor = resolved.artifactConstructor as
-      | ArtifactConstructorResolver<A>
-      | undefined
+      ArtifactConstructorResolver<A> | undefined
     this.#meta = new Registry(resolved.meta)
     this.#ephemeral = resolved.ephemeral
     this.#trusted = resolved.trusted

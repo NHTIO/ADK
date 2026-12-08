@@ -188,8 +188,7 @@ export interface ExecaLike {
 
 /** Resolver forms accepted for the `execa` module — mirrors `ExecaResolver` in `execa_executor.ts`. */
 export type ExecaResolver =
-  | ExecaLike
-  | (() => ExecaLike | { execa: ExecaLike } | Promise<ExecaLike | { execa: ExecaLike }>)
+  ExecaLike | (() => ExecaLike | { execa: ExecaLike } | Promise<ExecaLike | { execa: ExecaLike }>)
 
 // ─── Adapter options ──────────────────────────────────────────────────────────
 

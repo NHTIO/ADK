@@ -255,10 +255,7 @@ export type OpenAIResponsesTool = {
 
 /** Tool-choice directive accepted by this battery's v1 (a subset of the full wire union). */
 export type OpenAIResponsesToolChoice =
-  | 'none'
-  | 'auto'
-  | 'required'
-  | { type: 'function'; name: string }
+  'none' | 'auto' | 'required' | { type: 'function'; name: string }
 
 // ─── Usage / response object (non-streaming + terminal streaming event) ───────
 
@@ -629,9 +626,7 @@ export type SystemPromptChannel = 'instructions' | 'developer-item' | 'system-it
 
 /** Value(s) requestable via the wire `include` array. */
 export type OpenAIResponsesIncludable =
-  | 'reasoning.encrypted_content'
-  | 'message.output_text.logprobs'
-  | (string & {})
+  'reasoning.encrypted_content' | 'message.output_text.logprobs' | (string & {})
 
 /**
  * The WIRE body shape this battery constructs and sends — not a 1:1 mirror of consumer-settable

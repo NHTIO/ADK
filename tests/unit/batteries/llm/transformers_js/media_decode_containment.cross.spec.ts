@@ -152,8 +152,7 @@ describe('transformers_js — decode-failure containment', () => {
     // The message degraded to a content-array carrying a synthetic text description — no images decoded.
     expect(out.images).toHaveLength(0)
     const msg = out.messages.find((m) => Array.isArray((m as { content?: unknown }).content)) as
-      | { content: Array<{ type: string; text?: string }> }
-      | undefined
+      { content: Array<{ type: string; text?: string }> } | undefined
     expect(msg).toBeDefined()
     const synthetic = msg!.content.find(
       (p) => p.type === 'text' && /broken\.png/.test(p.text ?? '')
@@ -175,8 +174,7 @@ describe('transformers_js — decode-failure containment', () => {
     })
     expect(out.images).toHaveLength(0)
     const msg = out.messages.find((m) => Array.isArray((m as { content?: unknown }).content)) as
-      | { content: Array<{ type: string; text?: string }> }
-      | undefined
+      { content: Array<{ type: string; text?: string }> } | undefined
     const stashText = msg!.content.find((p) => /a fallback caption/.test(p.text ?? ''))
     expect(stashText).toBeDefined()
   })

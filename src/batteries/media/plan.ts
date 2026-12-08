@@ -49,12 +49,7 @@ export type MediaArgScalar = string | number | boolean | RegExpRef | MediaRef
  * inside structured values (cell values), never as a top-level scalar.
  */
 export type MediaArgJson =
-  | string
-  | number
-  | boolean
-  | null
-  | MediaArgJson[]
-  | { [key: string]: MediaArgJson }
+  string | number | boolean | null | MediaArgJson[] | { [key: string]: MediaArgJson }
 
 /**
  * The value space of a single verb arg in the IR.

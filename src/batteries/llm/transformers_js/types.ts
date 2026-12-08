@@ -83,8 +83,7 @@ export type TransformersJsSessionOptions = Record<string, unknown>
  * the way to configure each modality's precision/backend separately.
  */
 export type TransformersJsDevice =
-  | TransformersJsDeviceType
-  | Record<string, TransformersJsDeviceType>
+  TransformersJsDeviceType | Record<string, TransformersJsDeviceType>
 /** Per-submodule dtype override (see {@link TransformersJsDevice}). */
 export type TransformersJsDtype = TransformersJsDataType | Record<string, TransformersJsDataType>
 
@@ -97,11 +96,7 @@ export type TransformersJsModelSource = (req: {
   repo: string
   filename: string
 }) =>
-  | Promise<Uint8Array | string | Response | undefined>
-  | Uint8Array
-  | string
-  | Response
-  | undefined
+  Promise<Uint8Array | string | Response | undefined> | Uint8Array | string | Response | undefined
 
 /** Re-export shared format-agnostic helper/policy types. */
 export type {

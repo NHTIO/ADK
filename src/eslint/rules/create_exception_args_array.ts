@@ -203,8 +203,7 @@ const createExceptionArgsArrayRule = createRule({
     // probe, is not guaranteed to be present — the presence of the map + program is the same
     // signal, and the map is the only thing the rule reads.)
     const services = context.sourceCode.parserServices as
-      | Partial<ParserServicesWithTypeInformation>
-      | undefined
+      Partial<ParserServicesWithTypeInformation> | undefined
     const tsNodeMap = services?.esTreeNodeToTSNodeMap
     const checker = tsNodeMap ? services?.program?.getTypeChecker() : undefined
 

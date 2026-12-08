@@ -10,16 +10,7 @@ import type { VectorMetadata, VectorMetadataValue } from './types'
 
 /** A comparison operator usable in a {@link FilterCondition}. */
 export type FilterOperator =
-  | 'eq'
-  | 'ne'
-  | 'gt'
-  | 'gte'
-  | 'lt'
-  | 'lte'
-  | 'in'
-  | 'nin'
-  | 'exists'
-  | 'contains'
+  'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte' | 'in' | 'nin' | 'exists' | 'contains'
 
 /** A raw, adapter-dialect filter expression: literal text plus positional bindings. */
 export interface RawExpr {

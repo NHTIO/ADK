@@ -76,11 +76,7 @@ export type TransformersJsSttModelSource = (req: {
   repo: string
   filename: string
 }) =>
-  | Promise<Uint8Array | string | Response | undefined>
-  | Uint8Array
-  | string
-  | Response
-  | undefined
+  Promise<Uint8Array | string | Response | undefined> | Uint8Array | string | Response | undefined
 
 /**
  * Factory for lazily creating an automatic-speech-recognition pipeline. Defaults to a dynamic import

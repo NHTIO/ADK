@@ -23,9 +23,7 @@ export const createRule = ESLintUtils.RuleCreator(
 
 /** Any function-like AST node (arrow, function expression, or declaration). */
 export type FunctionNode =
-  | TSESTree.FunctionDeclaration
-  | TSESTree.FunctionExpression
-  | TSESTree.ArrowFunctionExpression
+  TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression
 
 /**
  * Node types that wrap another expression without changing the value it denotes.

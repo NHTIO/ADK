@@ -146,12 +146,7 @@ const runTransform = async (sharp: SharpFn, request: MutateRequest): Promise<Eng
     throw new Error(`sharp cannot encode "${target}"; supported: ${SUPPORTED_OUTPUT.join(', ')}`)
   }
   const formatKey = (target === 'jpg' ? 'jpeg' : target) as
-    | 'png'
-    | 'jpeg'
-    | 'webp'
-    | 'tiff'
-    | 'avif'
-    | 'gif'
+    'png' | 'jpeg' | 'webp' | 'tiff' | 'avif' | 'gif'
   img = img.toFormat(
     formatKey,
     request.format?.quality !== undefined ? { quality: request.format.quality } : {}
@@ -190,12 +185,7 @@ const blankCapability = (getSharp: () => Promise<SharpFn>): ConvertCapability =>
     }
     const sharp = await getSharp()
     const formatKey = (request.to === 'jpg' ? 'jpeg' : request.to) as
-      | 'png'
-      | 'jpeg'
-      | 'webp'
-      | 'tiff'
-      | 'avif'
-      | 'gif'
+      'png' | 'jpeg' | 'webp' | 'tiff' | 'avif' | 'gif'
     const buffer = await sharp({
       create: { width: 1024, height: 1024, channels: 3, background: { r: 255, g: 255, b: 255 } },
     })

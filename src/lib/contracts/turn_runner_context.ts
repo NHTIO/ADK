@@ -803,8 +803,7 @@ export class TurnContext {
   declare readonly fetchTools: () => Tool[] | Promise<Tool[]>
   /** Refreshes and returns the standing instructions; delegates to the callback supplied at construction. */
   declare readonly refreshStandingInstructions: () =>
-    | (string | Tokenizable)[]
-    | Promise<(string | Tokenizable)[]>
+    (string | Tokenizable)[] | Promise<(string | Tokenizable)[]>
   /** Stores a new standing instruction in the persistence layer. */
   declare readonly storeStandingInstruction: (v: string | Tokenizable) => void | Promise<void>
   /** Updates an existing standing instruction in the persistence layer. */

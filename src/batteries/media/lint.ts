@@ -225,7 +225,7 @@ const literalStrings = (node: TSESTree.Node | undefined): string[] | undefined =
 
 const propOf = (obj: TSESTree.ObjectExpression, name: string): TSESTree.Node | undefined =>
   obj.properties.find(
-    (p): p is TSESTree.Property =>
+    (p): p is TSESTree.ObjectExpressionProperty =>
       p.type === 'Property' && !p.computed && p.key.type === 'Identifier' && p.key.name === name
   )?.value
 

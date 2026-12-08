@@ -661,8 +661,7 @@ export const renderOpenAIResponsesReasoningItem = (input: {
 }): OpenAIResponsesReasoningItem | undefined => {
   if (!input.replayCompatibility.includes(input.thought.replayCompatibility ?? '')) return undefined
   const payload = input.thought.payload as
-    | Partial<OpenAIResponsesReasoningReplayPayload>
-    | undefined
+    Partial<OpenAIResponsesReasoningReplayPayload> | undefined
   if (!payload || payload.variant !== 'responses-reasoning' || !payload.item) return undefined
   if (payload.prefixFingerprint !== input.prefixFingerprint) {
     input.warn?.(
@@ -885,11 +884,7 @@ export const buildOpenAIResponsesInput = async (
           rendered = await input.renderOpenAIResponsesToolCallResult({
             toolCall: tc,
             results: tc.results as
-              | Tokenizable
-              | SpooledArtifact
-              | SpooledArtifact[]
-              | Media
-              | Media[],
+              Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[],
             tool,
             renderUntrustedContent: input.renderUntrustedContent,
             renderTrustedContent: input.renderTrustedContent,
@@ -913,8 +908,7 @@ export const buildOpenAIResponsesInput = async (
         let reasoningItem: OpenAIResponsesReasoningItem | undefined
         if (input.reasoningReplay !== 'off') {
           const payload = thought.payload as
-            | Partial<OpenAIResponsesReasoningReplayPayload>
-            | undefined
+            Partial<OpenAIResponsesReasoningReplayPayload> | undefined
           const prefixFingerprint =
             typeof payload?.prefixFingerprint === 'string' ? payload.prefixFingerprint : ''
           reasoningItem = input.renderOpenAIResponsesReasoningItem({
@@ -963,8 +957,7 @@ export const buildOpenAIResponsesInput = async (
       const idx = items.indexOf(candidate.item)
       if (idx < 0) continue
       const payload = candidate.thought.payload as
-        | Partial<OpenAIResponsesReasoningReplayPayload>
-        | undefined
+        Partial<OpenAIResponsesReasoningReplayPayload> | undefined
       const prefixFingerprint = await input.fingerprintOpenAIResponsesPrefix({
         model: input.model,
         instructions,
