@@ -28,8 +28,8 @@ importers:
         specifier: ^1.20251213.1
         version: 1.20251213.1
       '@nhtio/validation':
-        specifier: ^2.20251230.0
-        version: 2.20251230.0
+        specifier: ^2.20261207.3
+        version: 2.20261207.3
       dlv:
         specifier: ^1.1.3
         version: 1.1.3
@@ -2368,8 +2368,8 @@ packages:
   '@nhtio/tiny-typed-emitter@1.20251213.1':
     resolution: {integrity: sha512-8oz/v5qUafKSgmpKUdoOR28bJYyKiBLX6gJ1mSs5yF1S3D19XMFtaNorIylOaRjc61jJTrgQ8VFyW8Dm4mT7SA==}
 
-  '@nhtio/validation@2.20251230.0':
-    resolution: {integrity: sha512-bqGxbxls1KoY+JcqFwbamFCMkvzJQKYvw338FHpvpBvUW5NvdzSmNXg/A97s8eEvmT9ATka67o3D2jfgdVt5OA==}
+  '@nhtio/validation@2.20261207.3':
+    resolution: {integrity: sha512-azvLUMz+jwJ78kavv58SWySkdhy6Ow/Ae1xGZgED7b0WfWigzchf5GdfUlBpIpP8HgZrGOUCUI97IrCCTPGp7w==}
 
   '@nhtio/vite-plugins@1.20261206.3':
     resolution: {integrity: sha512-nFu7g2UZveqRsHNoZtWwLBMdVQZsncsKlI9wiEORP3dKs0SN7pShLsuW/G5f5U6XTnJ4lpPrOfMuWVA7gTGBQA==}
@@ -10250,7 +10250,7 @@ snapshots:
 
   '@nhtio/tiny-typed-emitter@1.20251213.1': {}
 
-  '@nhtio/validation@2.20251230.0': {}
+  '@nhtio/validation@2.20261207.3': {}
 
   '@nhtio/vite-plugins@1.20261206.3(@types/node@25.9.12)(jiti@2.7.0)(lightningcss@1.33.0)(rollup@4.70.0)(supports-color@5.5.0)(yaml@2.9.1)':
     dependencies:

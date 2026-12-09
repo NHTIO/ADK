@@ -1,10 +1,11 @@
-import { validator } from '@nhtio/validation'
 import { encode, decode } from '@nhtio/encoder'
 import { Tool } from '../../../src/lib/classes/tool'
 import { describe, expect, it, beforeAll } from 'vitest'
+import { encode as encodeSchema, validator } from '@nhtio/validation'
 import { ArtifactTool } from '../../../src/lib/classes/artifact_tool'
 import { ToolRegistry } from '../../../src/lib/classes/tool_registry'
 import { registerAdkEncodables } from '../../../src/batteries/encoding'
+import { ENCODE_METHOD, DECODE_METHOD } from '../../../src/lib/utils/encoder_symbols'
 import type { DispatchContext } from '../../../src/lib/contracts/dispatch_context'
 
 beforeAll(() => {
@@ -86,6 +87,46 @@ describe('encoding round-trip — ArtifactTool', () => {
     expect(Tool.isTool(decoded)).toBe(true)
     expect(decoded.name).toBe('artifact_answer')
   })
+})
+
+describe('tool schema decoding', () => {
+  it.each(['Tool', 'ArtifactTool'])(
+    'rejects a schema string that is not data-only in %s',
+    (name) => {
+      const flags = globalThis as typeof globalThis & { __adk_canary_tool_54__?: boolean }
+      delete flags.__adk_canary_tool_54__
+      const inputSchema = encodeSchema(
+        validator.object({
+          value: validator.string().custom((value) => {
+            ;(globalThis as typeof flags).__adk_canary_tool_54__ = true
+            return value
+          }),
+        })
+      )
+      const tool = new (name === 'Tool' ? Tool : ArtifactTool)({
+        name: 'example',
+        description: 'example',
+        inputSchema: validator.object({}),
+        handler: () => 'ok',
+      })
+      const snapshot = tool[ENCODE_METHOD]() as Record<string, unknown>
+      class Snapshot {
+        static [DECODE_METHOD]() {}
+
+        [ENCODE_METHOD]() {
+          return { ...snapshot, inputSchema }
+        }
+      }
+      Object.defineProperty(Snapshot, 'name', { value: name })
+      const encoded = encode(new Snapshot() as never)
+      try {
+        expect(() => decode(encoded)).toThrow()
+        expect(flags.__adk_canary_tool_54__).toBeUndefined()
+      } finally {
+        delete flags.__adk_canary_tool_54__
+      }
+    }
+  )
 })
 
 describe('encoding round-trip — ToolRegistry', () => {

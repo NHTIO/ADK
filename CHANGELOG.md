@@ -15,6 +15,12 @@ you *when* you got it, not *what changed*: a `^` range will float across battery
 breaking changes, so pin an exact version if you need stability and read the entry before
 upgrading.
 
+## Unreleased
+
+### Security
+
+- Raised the `@nhtio/validation` floor to `^2.20261207.3` and the `@nhtio/encoder` peer floor to `^1.20261111.0` to pick up upstream decoding hardening (closes #54).
+
 ## 2026-11-03
 
 ### Fixed
