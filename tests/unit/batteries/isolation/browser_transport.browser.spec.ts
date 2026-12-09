@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { browserEchoSpec } from '../../../_fixtures/isolation/browser_echo_spec'
 import {
   createWorkerTransport,
@@ -53,9 +53,46 @@ afterEach(async () => {
 })
 
 describe('spawnIsolated() / createWorkerTransport() — real Worker round-trip', () => {
+  it('declares sync capability only in an isolated environment with SharedArrayBuffer', () => {
+    const transport = createWorkerTransport(browserEchoSpec, { worker: workerUrl })
+    expect(transport.supportsSyncCallbacks).toBe(
+      typeof SharedArrayBuffer !== 'undefined' && globalThis.crossOriginIsolated === true
+    )
+  })
+
+  it('fails fast when the page is not cross-origin isolated', () => {
+    vi.stubGlobal('crossOriginIsolated', false)
+    try {
+      expect(() => spawnEcho({ callbacks: 'sync' })).toThrow('supporting transport')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.skipIf(!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined')(
+    'uses a synchronous callback result in a real Worker (requires cross-origin isolation)',
+    { timeout: 120_000 },
+    async () => {
+      const service = spawnEcho({ callbacks: 'sync', readyTimeoutMs: 90_000 })
+      await expect(service.api.invokeSync((n) => n * 2)).resolves.toBe(15)
+    }
+  )
+
   it('round-trips a method call through a real Worker', async () => {
     const service = spawnEcho()
     await expect(service.api.echo('hello')).resolves.toBe('hello')
+  })
+
+  it('awaits a host callback in a real Worker', async () => {
+    const service = spawnEcho()
+    let seen = 0
+    await expect(
+      service.api.invoke(async (n) => {
+        seen = n
+        return n * 2
+      })
+    ).resolves.toBe(14)
+    expect(seen).toBe(7)
   })
 
   it('round-trips a structured value (fidelity across a real postMessage boundary)', async () => {

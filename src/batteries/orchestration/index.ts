@@ -99,6 +99,8 @@ import type {
 
 // ── re-exports: the public deep-import surface ─────────────────────────────
 
+export { compileOutputSchema } from './output_schema'
+export type { OutputSchema } from './output_schema'
 export { InMemoryPlanStore } from './in_memory'
 export { createStructuredCell } from './cells/structured'
 export type { JexlCellOptions, JexlTransform } from './cells/jexl'
@@ -138,6 +140,7 @@ export {
   stripInstructionTags,
   wrapInstruction,
   decodeOutputSchema,
+  LegacyOutputSchemaError,
   validateReasonerOutput,
 } from './reason'
 export {

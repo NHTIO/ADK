@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { encode, decode } from '@nhtio/encoder'
+import { encode, decode, ENCODE_METHOD } from '@nhtio/encoder'
 import { canonicalStringify } from '../../../../src/lib/utils/canonical_json'
 import {
   NodeRef,
@@ -10,6 +10,15 @@ import {
 import type { RawPlanView, ArgValue } from '../../../../src/batteries/orchestration/types'
 
 registerOrchestrationEncodables()
+
+describe('reference snapshots', () => {
+  it('rejects function values in reference data', () => {
+    const node = new NodeRef('n', { index: (() => 1) as unknown as number })
+    const param = new ParamRef((() => 'x') as unknown as string)
+    expect(() => node[ENCODE_METHOD]()).toThrow('ADK snapshots cannot contain function values')
+    expect(() => param[ENCODE_METHOD]()).toThrow('ADK snapshots cannot contain function values')
+  })
+})
 
 /**
  * Every approval binds to a plan digest, so the digest is a security boundary and not a cache

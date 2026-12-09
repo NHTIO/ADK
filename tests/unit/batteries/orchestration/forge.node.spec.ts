@@ -108,6 +108,36 @@ describe('forgeOrchestrationTools', () => {
     expect(args.pattern).toBeInstanceOf(RegExp)
   })
 
+  it('documents the schema DSL and rejects invalid field edits before persisting', async () => {
+    const rt = runtime()
+    const tools = forgeOrchestrationTools(rt, { tier: 'authoring' })
+    expect(tools.add_node.description).toContain('outputSchema')
+    expect(JSON.stringify(tools.set_node_config.inputSchema.describe())).toContain('Max depth 8')
+    await invoke(tools as never, 'create_plan', { planId: 'plan-schema-edit' })
+    await invoke(tools as never, 'add_node', {
+      planId: 'plan-schema-edit',
+      node: {
+        id: 'think',
+        kind: 'reason',
+        definition: {
+          prompt: 'test',
+          outputSchema: { type: 'object', fields: { score: { type: 'number' } } },
+        },
+      },
+    })
+    const before = await rt.store.readOps('plan-schema-edit')
+    await expect(
+      invoke(tools as never, 'set_node_field', {
+        planId: 'plan-schema-edit',
+        nodeId: 'think',
+        path: 'outputSchema.fields.score.min',
+        value: 'bad',
+      })
+    ).rejects.toThrow()
+    const after = await rt.store.readOps('plan-schema-edit')
+    expect(after.length).toBe(before.length)
+  })
+
   it('tier A is the conversational surface and withholds graph mechanics', () => {
     const front = Object.keys(forgeOrchestrationTools(runtime(), { tier: 'front' }))
     expect(front).toContain('list_templates')

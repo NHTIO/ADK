@@ -17,6 +17,7 @@
 
 import { planDigest } from './encoding'
 import { DEFAULT_PLAN_BOUNDS } from './types'
+import { LegacyOutputSchemaError } from './reason'
 import type {
   PlanOp,
   PlanNode,
@@ -241,6 +242,11 @@ export const foldOps = (
         break
       }
     }
+  }
+
+  for (const node of nodes.values()) {
+    if (node.kind === 'reason' && typeof node.definition.outputSchema === 'string')
+      throw new LegacyOutputSchemaError()
   }
 
   // Cleanup: drop dangling edges (from/to node absent after folding) and surface them.

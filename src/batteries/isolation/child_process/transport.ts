@@ -356,6 +356,7 @@ export const createChildProcessTransport = <S extends IsolatedServiceSpec>(
   }
 
   return {
+    supportsSyncCallbacks: false,
     connect,
     terminate,
     onCrash: (fn) => {

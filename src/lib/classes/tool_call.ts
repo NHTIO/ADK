@@ -1,6 +1,7 @@
 import { Media } from './media'
 import { Tokenizable } from './tokenizable'
 import { validator } from '@nhtio/validation'
+import { dataOnlySnapshot } from './encodable'
 import { SpooledArtifact } from './spooled_artifact'
 import { validateOrThrow } from '../utils/validation'
 import { isObject, isInstanceOf, isError } from '../utils/guards'
@@ -469,7 +470,7 @@ export class ToolCall {
    * @returns A {@link RawToolCall}-shaped snapshot.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return {
+    return dataOnlySnapshot({
       id: this.#id,
       tool: this.#tool,
       args: this.#args,
@@ -484,7 +485,7 @@ export class ToolCall {
       createdAt: this.#createdAt,
       updatedAt: this.#updatedAt,
       completedAt: this.#completedAt,
-    }
+    })
   }
 
   /**

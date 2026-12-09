@@ -21,7 +21,13 @@
 import { validator } from '@nhtio/validation'
 import { E_TYPESCRIPT_PEER_MISSING } from './exceptions'
 import { isError, isInstanceOf } from '@nhtio/adk/guards'
-import { ArtifactTool, ToolRegistry, resolveSpoolReader, ReaderDescriptor } from '@nhtio/adk/common'
+import {
+  ArtifactTool,
+  ToolRegistry,
+  resolveSpoolReader,
+  ReaderDescriptor,
+  dataOnlySnapshot,
+} from '@nhtio/adk/common'
 import {
   SpooledArtifact,
   collectArtifactCompatibleIds,
@@ -1133,11 +1139,11 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
    * Serialise this SpooledEcmaScriptArtifact into an encoder snapshot.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return {
+    return dataOnlySnapshot({
       reader: this.readerDescriptor(),
       fileName: this.#fileName,
       scriptKind: this.#scriptKind,
-    }
+    })
   }
 
   /**

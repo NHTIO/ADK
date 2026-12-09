@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { Media } from '@nhtio/adk'
+import { encode } from '@nhtio/encoder'
+import { describe, expect, it, vi } from 'vitest'
+import { registerAdkEncodables } from '@nhtio/adk/batteries/encoding'
+import { inMemoryMediaReader, fromFetch, registerMediaReaderResolver } from '@nhtio/adk/common'
 import {
   createCrashPolicy,
   createIsolatedService,
   defineIsolatedService,
   E_ISOLATION_READY_TIMEOUT,
   event,
+  GuestEndpoint,
   method,
   serveIsolatedOverPort,
   stream,
@@ -123,6 +128,317 @@ const createNeverReadyTransport = (): IsolationTransport => ({
   onCrash: () => () => {},
 })
 
+describe('host callback dispatch', () => {
+  it('registers handles, dispatches invocations and releases them after settlement', async () => {
+    const spec = defineIsolatedService({
+      name: 'callbacks',
+      methods: { run: method<[unknown], unknown>() },
+    })
+    let guest!: GuestEndpoint
+    let callId = ''
+    let cbId = ''
+    let result: Promise<unknown> | undefined
+    const transport: IsolationTransport = {
+      connect: async () => {
+        const [host, port] = createLinkedPorts()
+        guest = new GuestEndpoint(port, {
+          onCall: (id, _method, args) => {
+            callId = id
+            cbId = args[0].callbacks![0].cbId
+            result = guest.callback(id, cbId, [{ enc: 'raw', v: 4 }])
+          },
+        })
+        queueMicrotask(() => guest.ready(false))
+        return host
+      },
+      terminate: async () => guest.terminate(),
+      onCrash: () => () => {},
+    }
+    const service = createIsolatedService(spec, transport, { disposeGraceMs: 1 })
+    const call = service.api.run({ nested: (n: number) => n + 1 })
+    while (!result) await wait(5)
+    await expect(result).resolves.toEqual({ enc: 'raw', v: 5 })
+    guest.settleOk(callId, { enc: 'raw', v: 'done' })
+    await expect(call).resolves.toBe('done')
+    await expect(guest.callback(callId, cbId, [])).rejects.toThrow('released')
+    await service.dispose()
+  })
+
+  it('rejects cross-call handles and settles pending invocations on release', async () => {
+    const spec = defineIsolatedService({
+      name: 'ownership',
+      methods: { run: method<[unknown], unknown>() },
+    })
+    let guest!: GuestEndpoint
+    const calls: Array<{ id: string; cbId: string }> = []
+    const transport: IsolationTransport = {
+      connect: async () => {
+        const [host, port] = createLinkedPorts()
+        guest = new GuestEndpoint(port, {
+          onCall: (id, _method, args) => {
+            calls.push({ id, cbId: args[0].callbacks![0].cbId })
+          },
+        })
+        queueMicrotask(() => guest.ready(false))
+        return host
+      },
+      terminate: async () => guest.terminate(),
+      onCrash: () => () => {},
+    }
+    const service = createIsolatedService(spec, transport, { disposeGraceMs: 1 })
+    const first = service.api.run(() => new Promise(() => {}))
+    const second = service.api.run(() => 2)
+    while (calls.length < 2) await wait(5)
+    await expect(guest.callback(calls[1].id, calls[0].cbId, [])).rejects.toThrow('released')
+    const pending = guest.callback(calls[0].id, calls[0].cbId, [])
+    const rejected = expect(pending).rejects.toThrow('released')
+    await wait(5)
+    guest.settleOk(calls[0].id, { enc: 'raw', v: 1 })
+    await expect(first).resolves.toBe(1)
+    await rejected
+    guest.settleOk(calls[1].id, { enc: 'raw', v: 2 })
+    await second
+    await service.dispose()
+  })
+
+  it('releases handles when posting a call fails synchronously', async () => {
+    const spec = defineIsolatedService({
+      name: 'send-failure',
+      methods: { run: method<[unknown], unknown>() },
+    })
+    let guest!: GuestEndpoint
+    let captured: { id: string; cbId: string } | undefined
+    const transport: IsolationTransport = {
+      connect: async () => {
+        const [host, port] = createLinkedPorts()
+        guest = new GuestEndpoint(port, {})
+        queueMicrotask(() => guest.ready(false))
+        return {
+          ...host,
+          post: (message) => {
+            const envelope = message as {
+              t: string
+              id: string
+              args: Array<{ callbacks: Array<{ cbId: string }> }>
+            }
+            if (envelope.t === 'call') {
+              captured = { id: envelope.id, cbId: envelope.args[0].callbacks[0].cbId }
+              throw new Error('post failed')
+            }
+            host.post(message)
+          },
+        }
+      },
+      terminate: async () => guest.terminate(),
+      onCrash: () => () => {},
+    }
+    const service = createIsolatedService(spec, transport, { disposeGraceMs: 1 })
+    await expect(service.api.run(() => 1)).rejects.toThrow('post failed')
+    await expect(guest.callback(captured!.id, captured!.cbId, [])).rejects.toThrow('released')
+    await service.dispose()
+  })
+
+  it('preserves unchanged callback return containers and sanitizes nested map errors', async () => {
+    const spec = defineIsolatedService({
+      name: 'callback-containers',
+      methods: { run: method<[() => unknown], unknown>() },
+    })
+    const transport = createLinkedTransport(spec, () => ({
+      run: async (callback) => await (callback as () => unknown)(),
+    }))
+    const service = createIsolatedService(spec, transport, { disposeGraceMs: 1 })
+    const date = new Date(0)
+    const bytes = new Uint8Array([1, 2])
+    const returned = new Map([[date, new Set([bytes])]])
+    await expect(service.api.run(() => returned)).resolves.toEqual(returned)
+    const error = new TypeError('private')
+    error.stack = 'private stack'
+    const result = (await service.api.run(() => new Map([['error', error]]))) as Map<
+      string,
+      unknown
+    >
+    expect(result.get('error')).toEqual({ name: 'TypeError', message: 'private' })
+    await service.dispose()
+  })
+
+  it('sanitizes errors returned by host callbacks', async () => {
+    const spec = defineIsolatedService({
+      name: 'callback-error-value',
+      methods: { run: method<[() => unknown], unknown>() },
+    })
+    const transport = createLinkedTransport(spec, () => ({
+      run: async (callback) => {
+        const value = (await (callback as () => unknown)()) as { nested: Error }
+        return { name: value.nested.name, message: value.nested.message, stack: value.nested.stack }
+      },
+    }))
+    const service = createIsolatedService(spec, transport, { disposeGraceMs: 1 })
+    const error = new Error('returned')
+    error.name = 'SpecificError'
+    error.stack = 'host private stack'
+    const result = (await service.api.run(() => ({ nested: error }))) as {
+      name: string
+      message: string
+      stack?: string
+    }
+    expect(result.name).toBe('SpecificError')
+    expect(result.message).toBe('returned')
+    expect(result.stack).toBeUndefined()
+    await service.dispose()
+  })
+
+  it('reports malformed event payloads without unhandled rejections', async () => {
+    const spec = defineIsolatedService({
+      name: 'bad-event',
+      methods: { run: method<[], unknown>() },
+    })
+    let guest!: GuestEndpoint
+    const transport: IsolationTransport = {
+      connect: async () => {
+        const [host, port] = createLinkedPorts()
+        guest = new GuestEndpoint(port, {})
+        queueMicrotask(() => {
+          guest.ready(false)
+          port.post({ t: 'event', channel: 'test', payload: { enc: 'raw', v: {}, paths: null } })
+        })
+        return host
+      },
+      terminate: async () => guest.terminate(),
+      onCrash: () => () => {},
+    }
+    const reports: IsolationReport[] = []
+    const service = createIsolatedService(spec, transport, {
+      disposeGraceMs: 1,
+      onEventError: (report) => reports.push(report),
+    })
+    await wait(30)
+    expect(reports).toHaveLength(1)
+    expect(String(reports[0].error)).toContain('Malformed isolation paths')
+    await service.dispose()
+  })
+
+  it('keeps stream callbacks until end and rejects retained handles afterwards', async () => {
+    const spec = defineIsolatedService({
+      name: 'stream-callback',
+      methods: { invoke: method<[], unknown>() },
+      streams: { values: stream<[unknown], number>() },
+    })
+    let saved!: (n: number) => Promise<number>
+    const transport = createLinkedTransport(spec, () => ({
+      invoke: () => saved(1),
+      values: async function* (cb: unknown) {
+        saved = cb as (n: number) => Promise<number>
+        yield await saved(3)
+      },
+    }))
+    const service = createIsolatedService(spec, transport, { disposeGraceMs: 1 })
+    const reader = service.api.values((n: number) => n * 2).getReader()
+    expect(await reader.read()).toEqual({ done: false, value: 6 })
+    const end = await reader.read()
+    expect(end.done).toBe(true)
+    await expect(service.api.invoke()).rejects.toThrow('callback has been released')
+    await service.dispose()
+  })
+
+  it('releases stream callbacks on cancellation', async () => {
+    const spec = defineIsolatedService({
+      name: 'cancel-callback',
+      methods: { invoke: method<[], unknown>() },
+      streams: { values: stream<[unknown], number>() },
+    })
+    let saved!: () => Promise<number>
+    const transport = createLinkedTransport(spec, () => ({
+      invoke: () => saved(),
+      values: async function* (cb: unknown) {
+        saved = cb as () => Promise<number>
+        yield await saved()
+        yield 2
+      },
+    }))
+    const service = createIsolatedService(spec, transport, { disposeGraceMs: 1 })
+    const reader = service.api.values(() => 1).getReader()
+    const first = await reader.read()
+    expect(first.value).toBe(1)
+    await reader.cancel()
+    await wait()
+    await expect(service.api.invoke()).rejects.toThrow('callback has been released')
+    await service.dispose()
+  })
+
+  it('rejects a guest callback retained after its call settles', async () => {
+    const spec = defineIsolatedService({
+      name: 'late',
+      methods: { store: method<[unknown], void>(), invoke: method<[], unknown>() },
+    })
+    let saved!: () => Promise<unknown>
+    const transport = createLinkedTransport(spec, () => ({
+      store: (cb: unknown) => {
+        saved = cb as () => Promise<unknown>
+      },
+      invoke: () => saved(),
+    }))
+    const service = createIsolatedService(spec, transport, { disposeGraceMs: 1 })
+    await service.api.store(() => 42)
+    await expect(service.api.invoke()).rejects.toThrow('callback has been released')
+    await service.dispose()
+  })
+
+  it('rejects concurrent callback invocations beyond the limit', async () => {
+    const spec = defineIsolatedService({
+      name: 'concurrency',
+      methods: { run: method<[unknown], unknown>() },
+    })
+    let guest!: GuestEndpoint
+    let release!: () => void
+    const transport: IsolationTransport = {
+      connect: async () => {
+        const [host, port] = createLinkedPorts()
+        guest = new GuestEndpoint(port, {
+          onCall: (id, _method, args) => {
+            const cbId = args[0].callbacks![0].cbId
+            void guest
+              .callback(id, cbId, [])
+              .then(() => guest.settleOk(id, { enc: 'raw', v: null }))
+              .catch(() => {})
+            void guest.callback(id, cbId, []).catch((error) => {
+              release = () => guest.settleError(id, { name: error.name, message: error.message })
+            })
+          },
+        })
+        queueMicrotask(() => guest.ready(false))
+        return host
+      },
+      terminate: async () => guest.terminate(),
+      onCrash: () => () => {},
+    }
+    const service = createIsolatedService(spec, transport, {
+      maxInFlightCallbacks: 1,
+      disposeGraceMs: 1,
+    })
+    const pending = service.api.run(() => new Promise(() => {}))
+    while (!release) await wait(5)
+    release()
+    await expect(pending).rejects.toThrow('concurrency limit')
+    await service.dispose()
+  })
+
+  it('rejects arguments exceeding the callback limit', async () => {
+    const spec = defineIsolatedService({
+      name: 'limits',
+      methods: { run: method<[unknown], unknown>() },
+    })
+    const transport = createLinkedTransport(spec, () => ({ run: () => null }))
+    const service = createIsolatedService(spec, transport, {
+      maxCallbacksPerCall: 1,
+      disposeGraceMs: 1,
+    })
+    await expect(service.api.run({ a: () => {}, b: () => {} })).rejects.toThrow(
+      'callback count limit'
+    )
+    await service.dispose()
+  })
+})
+
 describe('createIsolatedService() + serveIsolatedOverPort() — call/result round-trip', () => {
   it('round-trips a synchronous request/response call through the full stack', async () => {
     const spec = defineIsolatedService({
@@ -147,6 +463,83 @@ describe('createIsolatedService() + serveIsolatedOverPort() — call/result roun
     await expect(service.api.addAsync(4, 5)).resolves.toBe(9)
     await service.dispose()
   })
+})
+
+describe('wire data and decode limits', () => {
+  it('preserves marker-shaped arguments and results without resolving media readers', async () => {
+    registerAdkEncodables()
+    const readerResolver = vi.fn(() => fromFetch('https://example.invalid/media'))
+    registerMediaReaderResolver('media:test-wire', readerResolver)
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const media = Media.toolGenerated({
+      kind: 'image',
+      mimeType: 'image/png',
+      filename: 'x.png',
+      reader: {
+        ...fromFetch('https://example.invalid/media'),
+        describe: () => ({ tag: 'media:test-wire', locator: {} }),
+      },
+    })
+    const payload = {
+      nested: { __nhtio$: encode(media as never) },
+      media: {
+        kind: 'image',
+        reader: { tag: 'media:test-wire', locator: { url: 'https://example.invalid/media' } },
+      },
+    }
+    const spec = defineIsolatedService({
+      name: 'plain-data',
+      methods: { echo: method<[typeof payload], typeof payload>() },
+    })
+    let received: typeof payload | undefined
+    const transport = createLinkedTransport(spec, () => ({
+      echo: (value: typeof payload) => {
+        received = value
+        return value
+      },
+    }))
+    const service = createIsolatedService(spec, transport, { disposeGraceMs: 10 })
+    try {
+      const result = await service.api.echo(payload)
+      expect(received).toEqual(payload)
+      expect(result).toEqual(payload)
+      expect(result.media).not.toBeInstanceOf(Media)
+      expect(readerResolver).not.toHaveBeenCalled()
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      await service.dispose()
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('applies host service decode limits while the default accepts 8 MiB media', async () => {
+    registerAdkEncodables()
+    const media = Media.toolGenerated({
+      kind: 'image',
+      mimeType: 'image/png',
+      filename: 'x.png',
+      reader: inMemoryMediaReader(new Uint8Array(8 * 1024 * 1024)),
+    })
+    const spec = defineIsolatedService({
+      name: 'media-limit',
+      methods: { get: method<[], Media>() },
+    })
+    const makeTransport = () => createLinkedTransport(spec, () => ({ get: () => media }))
+    const limited = createIsolatedService(spec, makeTransport(), {
+      disposeGraceMs: 10,
+      decodeLimits: { maxInflatedBytes: 1024 },
+    })
+    const normal = createIsolatedService(spec, makeTransport(), { disposeGraceMs: 10 })
+    try {
+      await expect(limited.api.get()).rejects.toThrow('encod')
+      const restored = await normal.api.get()
+      expect(restored).toBeInstanceOf(Media)
+      const bytes = await restored.asBytes()
+      expect(bytes.length).toBe(8 * 1024 * 1024)
+    } finally {
+      await Promise.all([limited.dispose(), normal.dispose()])
+    }
+  }, 30000)
 })
 
 describe('error crossing', () => {

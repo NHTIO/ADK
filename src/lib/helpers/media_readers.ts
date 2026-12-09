@@ -1,5 +1,6 @@
 import { encodeBase64 } from './base64'
 import { isInstanceOf } from '../utils/guards'
+import { dataOnlySnapshot } from '../classes/encodable'
 import type { MediaReader } from '../contracts/media_reader'
 
 /**
@@ -39,7 +40,10 @@ export const inMemoryMediaReader = (bytes: Uint8Array): MediaReader => {
     },
     describe() {
       // The buffer IS the backing store — inline it as base64, no external locator exists.
-      return { tag: MEDIA_READER_TAG_IN_MEMORY, locator: { bytesBase64: encodeBase64(bytes) } }
+      return dataOnlySnapshot({
+        tag: MEDIA_READER_TAG_IN_MEMORY,
+        locator: { bytesBase64: encodeBase64(bytes) },
+      })
     },
   }
 }
@@ -94,7 +98,7 @@ export const fromFetch = (url: string | URL, init?: RequestInit): MediaReader =>
         }
         if (Object.keys(captured).length > 0) locator.init = captured
       }
-      return { tag: MEDIA_READER_TAG_FETCH, locator }
+      return dataOnlySnapshot({ tag: MEDIA_READER_TAG_FETCH, locator })
     },
   }
 }

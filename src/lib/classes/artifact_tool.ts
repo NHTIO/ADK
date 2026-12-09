@@ -1,9 +1,11 @@
 import { Tool } from './tool'
 import { isInstanceOf } from '../utils/guards'
+import { dataOnlySnapshot } from './encodable'
 import { E_INVALID_INITIAL_TOOL_VALUE } from '../exceptions/runtime'
 import { validator, decode as decodeSchema } from '@nhtio/validation'
 import { ENCODE_METHOD, DECODE_METHOD } from '../utils/encoder_symbols'
 import { validateOrThrow, ValidationException } from '../utils/validation'
+import { resolveTool, UnboundToolError } from '../contracts/tool_resolvers'
 import type { Registry } from './registry'
 import type { Schema } from '@nhtio/validation'
 import type { Tokenizable } from './tokenizable'
@@ -187,16 +189,14 @@ export class ArtifactTool extends Tool {
    * Serialise this ArtifactTool into an `@nhtio/encoder` snapshot.
    *
    * @remarks
-   * Reuses the base {@link Tool.[ENCODE_METHOD]} (function-serialised `handler`, validation-encoded
-   * `inputSchema`, plain config) and strips `artifactConstructor` — which {@link ArtifactTool.schema}
-   * forbids. The handler's closure caveat from {@link Tool.[ENCODE_METHOD]} applies here too.
+   * Reuses the base {@link Tool.[ENCODE_METHOD]} snapshot, without live bindings.
    *
    * @returns A {@link RawArtifactTool}-shaped snapshot (with `inputSchema` as an encoded string).
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
     const base = super[ENCODE_METHOD]() as Record<string, unknown>
     delete base.artifactConstructor
-    return base
+    return dataOnlySnapshot(base)
   }
 
   /**
@@ -207,8 +207,22 @@ export class ArtifactTool extends Tool {
    */
   static [DECODE_METHOD](data: AdkEncodableSnapshot): ArtifactTool {
     const snapshot = data as Omit<RawArtifactTool, 'inputSchema'> & { inputSchema: string }
+    const resolved = resolveTool(snapshot.name)
+    if (resolved) {
+      if (resolved.name !== snapshot.name)
+        throw new TypeError(`Resolver for ${snapshot.name} must return a tool with the same name`)
+      if (!ArtifactTool.isArtifactTool(resolved))
+        throw new TypeError(`Resolver for ${snapshot.name} must return an ArtifactTool`)
+      return resolved
+    }
+    const { artifactConstructor: ignored, ...metadata } = snapshot as typeof snapshot & {
+      artifactConstructor?: unknown
+    }
     return new ArtifactTool({
-      ...snapshot,
+      ...metadata,
+      handler: () => {
+        throw new UnboundToolError(snapshot.name)
+      },
       inputSchema: decodeSchema(snapshot.inputSchema),
     })
   }

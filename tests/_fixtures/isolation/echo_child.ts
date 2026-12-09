@@ -14,6 +14,7 @@ import type {
  */
 serveIsolated(echoSpec, ({ emit }: { emit: IsolatedEmitter<typeof echoSpec> }) => ({
   echo: (v: unknown) => v,
+  invoke: async (bag: { onProgress: (n: number) => Promise<number> }) => bag.onProgress(3),
   fail: (msg: string) => {
     throw new Error(msg)
   },

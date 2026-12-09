@@ -48,11 +48,13 @@
 // analogy with `media/forge.ts` and `dispatch_reasoner.ts`) construct `Tool` because a tool
 // genuinely IS a core `Tool` instance and there is no lesser-coupled representation. That is why
 // this module sits at its own subpath rather than in the battery barrel.
+import { foldOps } from './ops'
 import { renderPlan } from './render'
 import { validator } from '@nhtio/validation'
 import { NodeRef, ParamRef } from './encoding'
 import { rawPlan, rawOps, rawDiff } from './raw'
 import { planOutline, planRead } from './outline'
+import { compileOutputSchema } from './output_schema'
 import { freezePlan, collectIssues } from './validation'
 import { isObject, isInstanceOf } from '@nhtio/adk/guards'
 import { Tool, SpooledJsonArtifact } from '@nhtio/adk/common'
@@ -114,9 +116,13 @@ const HANDLES_BY_KIND: Record<PlanNodeKind, readonly EdgeHandle[]> = {
  * same `NODE_KINDS` / `HANDLES_BY_KIND` tables the fold and freeze enforce, so it cannot drift
  * from either.
  */
+const OUTPUT_SCHEMA_DESCRIPTION =
+  'Reason outputSchema is a data object with type string, number, integer, boolean, array, object or enum. Common keys: required, description; string/number/integer/array: min, max; string: pattern; array: of; object: fields; enum: values. Max depth 8, 256 schema nodes, pattern 256 characters; supports anchors, escapes, character classes, and quantifiers including bounded repeats up to 100, but no groups, alternation, backreferences or lookarounds. Patterns that use *, + or {n,} must start with ^. Overlapping unbounded atoms require a separating required literal disjoint from both; adjacent overlapping quantified atoms are restricted. Example: {"type":"object","fields":{"answer":{"type":"string","required":true}}}.'
+
 const NODE_VOCABULARY = [
   '',
   'NODE GRAMMAR — the only node kinds are: ' + NODE_KINDS.join(', ') + '.',
+  OUTPUT_SCHEMA_DESCRIPTION,
   'EDGE HANDLES — the handle an edge may carry depends on its source node kind:',
   ...NODE_KINDS.map((k) => `  · ${k} → ${HANDLES_BY_KIND[k].join(' | ')}`),
   'A `select` node requires a `default` edge. On a node settling, every edge whose handle applies',
@@ -467,7 +473,11 @@ const nodeDefinitionSchemas: Record<PlanNodeKind, ReturnType<typeof validator.an
   reason: validator
     .object({
       prompt: promptPartsSchema,
-      outputSchema: validator.string().required(),
+      outputSchema: validator
+        .object()
+        .unknown(true)
+        .description(OUTPUT_SCHEMA_DESCRIPTION)
+        .required(),
       maxAttempts: validator.number().integer().min(1).required(),
     })
     .unknown(false)
@@ -805,6 +815,7 @@ export function forgeOrchestrationTools(
         kind,
         definition: hydrateRefs(rawNode.definition) as PlanNode['definition'],
       } as PlanNode
+      if (node.kind === 'reason') compileOutputSchema(node.definition.outputSchema)
       const rev = await currentRevision(store, planId)
       const op = mintOp(store, planId, actorId, rev, { op: 'add_node', node })
       const appended = await store.appendOps(planId, [op])
@@ -833,6 +844,8 @@ export function forgeOrchestrationTools(
       const nodeId = args.nodeId as NodeId
       const def = args.definition as { kind: PlanNodeKind; definition: PlanNode['definition'] }
       const definition = hydrateRefs(def.definition) as PlanNode['definition']
+      if (def.kind === 'reason')
+        compileOutputSchema((definition as { outputSchema: unknown }).outputSchema)
       const rev = await currentRevision(store, planId)
       const op = mintOp(store, planId, actorId, rev, {
         op: 'set_node_definition',
@@ -867,6 +880,9 @@ export function forgeOrchestrationTools(
       const value = hydrateRefs(args.value) as ArgValue
       const rev = await currentRevision(store, planId)
       const op = mintOp(store, planId, actorId, rev, { op: 'set_node_field', nodeId, path, value })
+      const ops = await store.readOps(planId)
+      const candidate = foldOps(planId, [...ops, op]).view.nodes.find((node) => node.id === nodeId)
+      if (candidate?.kind === 'reason') compileOutputSchema(candidate.definition.outputSchema)
       const appended = await store.appendOps(planId, [op])
       if (!appended.ok) {
         return `Could not set field ${JSON.stringify(path)} on node ${JSON.stringify(nodeId)} (${appended.reason}; actual state ${appended.actual.state} rev ${appended.actual.revision}).`

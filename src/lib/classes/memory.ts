@@ -1,5 +1,6 @@
 import { Tokenizable } from './tokenizable'
 import { validator } from '@nhtio/validation'
+import { dataOnlySnapshot } from './encodable'
 import { validateOrThrow } from '../utils/validation'
 import { isInstanceOf, isError } from '../utils/guards'
 import { E_INVALID_INITIAL_MEMORY_VALUE } from '../exceptions/runtime'
@@ -187,14 +188,14 @@ export class Memory {
    * @returns A {@link RawMemory}-shaped snapshot.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return {
+    return dataOnlySnapshot({
       id: this.#id,
       content: this.#content,
       confidence: this.#confidence,
       importance: this.#importance,
       createdAt: this.#createdAt,
       updatedAt: this.#updatedAt,
-    }
+    })
   }
 
   /**

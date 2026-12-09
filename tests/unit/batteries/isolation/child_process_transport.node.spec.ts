@@ -47,6 +47,12 @@ afterAll(async () => {
 })
 
 describe('createChildProcessTransport / forkIsolated — real fork()', () => {
+  it('rejects synchronous callbacks before spawning a child', () => {
+    const options = { modulePath: child.modulePath, callbacks: 'sync' as const }
+    expect(createChildProcessTransport(echoSpec, options).supportsSyncCallbacks).toBe(false)
+    expect(() => forkIsolated(echoSpec, options)).toThrow('supporting transport')
+  })
+
   it('round-trips a method call, a stream, events, and abort against a real forked child', async () => {
     const svc = forkIsolated(echoSpec, { modulePath: child.modulePath })
     try {
@@ -103,22 +109,19 @@ describe('createChildProcessTransport / forkIsolated — real fork()', () => {
     }
   }, 20_000)
 
-  it('round-trips a function-carrying options bag (tier-1 codec escalation)', async () => {
+  it('invokes a host callback asynchronously over child IPC', async () => {
     const svc = forkIsolated(echoSpec, { modulePath: child.modulePath })
     try {
-      const bag = {
-        label: 'opts',
-        onProgress: (n: number) => n * 2,
-      }
-      const echoed = (await svc.api.echo(bag)) as {
-        label: string
-        onProgress: (n: number) => number
-      }
-      expect(echoed.label).toBe('opts')
-      expect(typeof echoed.onProgress).toBe('function')
-      // The escalated function is a wire-proxy — it's callable but round-trips through the codec, not
-      // the original reference; assert it's callable rather than reference-equal.
-      expect(await echoed.onProgress(3)).toBe(6)
+      let seen = 0
+      expect(
+        await svc.api.invoke({
+          onProgress: async (n) => {
+            seen = n
+            return n * 2
+          },
+        })
+      ).toBe(6)
+      expect(seen).toBe(3)
     } finally {
       await svc.dispose()
     }

@@ -35,6 +35,7 @@ export type IsolationReportPhase =
   | 'wire:out'
   | 'wire:in'
   | 'codec:escalate'
+  | 'event:error'
 
 /**
  * A single normalized isolation observability report. Every phase stamps `phase`/`at`/`spawnCount` plus
@@ -52,7 +53,7 @@ export interface IsolationReport {
   spawnCount: number
   /** `spawn:ready` — time from `connect()` call to the `ready` envelope, in ms. */
   bootMs?: number
-  /** `spawn:error` / `crash` — the underlying error/reason. */
+  /** `spawn:error` / `crash` / `event:error` — the underlying error/reason. */
   error?: unknown
   /** `dispose:done` — `true` when the grace period elapsed and `transport.terminate()` was forced. */
   forced?: boolean
@@ -128,6 +129,8 @@ export interface IsolationObservabilityHooks {
   onAbort?: IsolationReportCallback
   /** `wire:out` / `wire:in` — every envelope crossing the wire (verbose; opt in deliberately). */
   onWire?: IsolationReportCallback
+  /** A guest event could not be decoded or delivered. */
+  onEventError?: IsolationReportCallback
   /** `codec:escalate` — the codec escalated an argument past the `'raw'` tier. */
   onCodecEscalate?: IsolationReportCallback
   /** Include payload bodies on `call:*`/`wire:*` reports (see {@link IsolationReport.payload}).
@@ -163,6 +166,7 @@ const PER_PHASE_GROUP_HOOK: Record<IsolationReportPhase, PerPhaseGroupHookKey> =
   'wire:out': 'onWire',
   'wire:in': 'onWire',
   'codec:escalate': 'onCodecEscalate',
+  'event:error': 'onEventError',
 }
 
 /** Invoke a consumer callback, swallowing any throw so a misbehaving hook never breaks the battery. */

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   createIsolatedService,
   defineIsolatedService,
@@ -92,11 +92,49 @@ describe('defineIsolatedService() — spec input validation', () => {
 })
 
 describe('createIsolatedService() — host options validation', () => {
+  it('rejects synchronous callbacks on unsupported transports before connecting', () => {
+    const spec = defineIsolatedService({ name: 'svc' })
+    expect(() => createIsolatedService(spec, uncalledTransport(), { callbacks: 'sync' })).toThrow(
+      'Synchronous isolation callbacks require SharedArrayBuffer and a supporting transport'
+    )
+    expect(() =>
+      createIsolatedService(spec, uncalledTransport(), { callbacks: 'invalid' } as never)
+    ).toThrow(E_INVALID_ISOLATION_OPTIONS)
+  })
+
+  it('rejects sync mode when SharedArrayBuffer is unavailable', () => {
+    vi.stubGlobal('SharedArrayBuffer', undefined)
+    try {
+      const transport = { ...uncalledTransport(), supportsSyncCallbacks: true }
+      expect(() =>
+        createIsolatedService(defineIsolatedService({ name: 'svc' }), transport, {
+          callbacks: 'sync',
+        })
+      ).toThrow('require SharedArrayBuffer')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('throws E_INVALID_ISOLATION_OPTIONS on an unknown option key', () => {
     const spec = defineIsolatedService({ name: 'svc' })
     expect(() =>
       createIsolatedService(spec, uncalledTransport(), { bogus: true } as never)
     ).toThrow(E_INVALID_ISOLATION_OPTIONS)
+  })
+
+  it('validates synchronous callback limits', () => {
+    const spec = defineIsolatedService({ name: 'svc' })
+    for (const options of [
+      { syncCallbackMaxBytes: 0 },
+      { syncCallbackMaxBytes: 1.5 },
+      { syncCallbackTimeoutMs: -1 },
+      { syncCallbackTimeoutMs: Infinity },
+    ]) {
+      expect(() => createIsolatedService(spec, uncalledTransport(), options)).toThrow(
+        E_INVALID_ISOLATION_OPTIONS
+      )
+    }
   })
 
   it('throws E_INVALID_ISOLATION_OPTIONS on a non-positive readyTimeoutMs', () => {

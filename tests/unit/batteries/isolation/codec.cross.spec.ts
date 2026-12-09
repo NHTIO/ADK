@@ -2,18 +2,19 @@ import { isError } from '@nhtio/adk/guards'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { encode, decode, registerClass, ENCODE_METHOD, DECODE_METHOD } from '@nhtio/encoder'
 import {
-  decodeArgument,
-  encodeArgument,
-  setEncoderLoaderForTests,
-  type EncoderModule,
-} from '../../../../src/batteries/isolation/codec'
-import {
   E_ISOLATION_ENCODER_REQUIRED,
   E_ISOLATION_UNENCODABLE,
   isEncoderAvailable,
   registerEncodableClasses,
   transfer,
 } from '@nhtio/adk/batteries/isolation'
+import {
+  decodeArgument,
+  decodeCallbackArgument,
+  encodeArgument,
+  setEncoderLoaderForTests,
+  type EncoderModule,
+} from '../../../../src/batteries/isolation/codec'
 import type { Encodable } from '@nhtio/encoder'
 
 // The real `@nhtio/encoder` peer is an installed devDependency in this repo, so
@@ -26,6 +27,52 @@ afterEach(() => {
 describe('isEncoderAvailable()', () => {
   it('resolves true — the real @nhtio/encoder peer is installed in this repo', async () => {
     await expect(isEncoderAvailable()).resolves.toBe(true)
+  })
+})
+
+describe('wire envelope validation', () => {
+  it('rejects a non-array paths field', async () => {
+    await expect(
+      decodeArgument({ enc: 'raw', v: {}, paths: null } as never, undefined, 'arg')
+    ).rejects.toThrow('Malformed isolation paths')
+  })
+})
+
+describe('custom codec decoding', () => {
+  it('rejects decoded functions, including nested values', async () => {
+    const mode = { encode: () => 'wire', decode: () => ({ nested: [() => 1] }) }
+    await expect(decodeArgument({ enc: 'nhtio', v: 'wire' }, mode, 'result')).rejects.toThrow(
+      'Isolation decoded value contains a function'
+    )
+  })
+
+  it('never invokes getters while checking decoded values', async () => {
+    let canary = false
+    const decoded = Object.defineProperty({}, 'danger', {
+      get: () => {
+        canary = true
+        throw new Error('getter invoked')
+      },
+    })
+    const mode = { encode: () => 'wire', decode: () => decoded }
+    await expect(decodeArgument({ enc: 'nhtio', v: 'wire' }, mode, 'result')).resolves.toBe(decoded)
+    expect(canary).toBe(false)
+  })
+
+  it('checks symbol-keyed and non-enumerable own data without invoking getters', async () => {
+    const symbol = Symbol('hidden')
+    const decoded = { visible: true } as Record<PropertyKey, unknown>
+    Object.defineProperty(decoded, symbol, { value: () => 1 })
+    Object.defineProperty(decoded, 'hidden', { value: () => 2 })
+    Object.defineProperty(decoded, 'getter', {
+      get: () => {
+        throw new Error('must not run')
+      },
+    })
+    const mode = { encode: () => 'wire', decode: () => decoded }
+    await expect(decodeArgument({ enc: 'nhtio', v: 'wire' }, mode, 'result')).rejects.toThrow(
+      'Isolation decoded value contains a function'
+    )
   })
 })
 
@@ -64,7 +111,7 @@ describe('encodeArgument() / decodeArgument() — raw tier', () => {
 describe('encodeArgument() — path-sentineled raw tier (single exotic leaf in a container)', () => {
   it('encodes ONLY the exotic leaf, leaving siblings as the SAME references (no caller mutation)', async () => {
     const sibling = { untouched: true }
-    const onProgress = (): void => {}
+    const onProgress = new Error('progress')
     const original = { label: 'job', onProgress, sibling }
     const escalations: Array<{ path: PropertyKey[]; reason: string }> = []
     const wire = await encodeArgument(original, {
@@ -76,35 +123,42 @@ describe('encodeArgument() — path-sentineled raw tier (single exotic leaf in a
     expect(v).not.toBe(original) // root was cloned (shallow) along the exotic path
     expect(v!.sibling).toBe(sibling) // untouched sibling: SAME reference
     expect(v!.label).toBe('job')
-    expect(v!.onProgress).toEqual({ __nhtio$: expect.any(String) })
+    expect(v!.onProgress).toEqual(expect.any(String))
+    expect(wire.enc === 'raw' && wire.paths).toEqual([['onProgress']])
     expect(original.onProgress).toBe(onProgress) // caller's original object is untouched
-    expect(escalations).toEqual([{ path: ['onProgress'], reason: 'function' }])
+    expect(escalations).toEqual([{ path: ['onProgress'], reason: 'error' }])
   })
 
-  it('decodeArgument rehydrates the sentinel back into a callable function', async () => {
-    // The real @nhtio/encoder round-trips a function by serializing its source text and
-    // re-evaluating it on decode — it CANNOT preserve a closure over the enclosing lexical scope
-    // (that's a fundamental limitation of string-based function serialization, not a bug). So the
-    // decoded function is a genuinely new, independently-callable function — it does NOT mutate the
-    // original outer-scope `invoked` binding. Confirmed empirically against the installed peer.
-    const original = { onProgress: (): string => 'called' }
-    const wire = await encodeArgument(original, { label: 'args[0]' })
-    const decoded = (await decodeArgument(wire, undefined, 'args[0]')) as {
-      onProgress: () => string
-    }
-    expect(typeof decoded.onProgress).toBe('function')
-    expect(() => decoded.onProgress()).not.toThrow()
-    expect(decoded.onProgress()).toBe('called')
+  it('materializes an explicitly listed async callback', async () => {
+    const wire = await encodeArgument(
+      { onProgress: () => 'called' },
+      { label: 'args[0]', registerCallback: () => 'cb' }
+    )
+    const decoded = (await decodeCallbackArgument(
+      wire,
+      undefined,
+      'args[0]',
+      undefined,
+      () => async () => 'called'
+    )) as { onProgress: () => Promise<string> }
+    await expect(decoded.onProgress()).resolves.toBe('called')
   })
 })
 
 describe('encodeArgument() — whole-argument exotic value (bare function/Error)', () => {
-  it('encodes a bare function passed directly as the whole argument', async () => {
-    const fn = (x: number): number => x * 2
-    const wire = await encodeArgument(fn, { label: 'args[0]' })
-    expect(wire.enc).toBe('nhtio')
-    const decoded = (await decodeArgument(wire, undefined, 'args[0]')) as (x: number) => number
-    expect(decoded(21)).toBe(42)
+  it('materializes a bare callback argument', async () => {
+    const wire = await encodeArgument((x: number) => x * 2, {
+      label: 'args[0]',
+      registerCallback: () => 'cb',
+    })
+    const decoded = (await decodeCallbackArgument(
+      wire,
+      undefined,
+      'args[0]',
+      undefined,
+      () => async (x) => Number(x) * 2
+    )) as (x: number) => Promise<number>
+    await expect(decoded(21)).resolves.toBe(42)
   })
 
   it('encodes a bare Error passed directly as the whole argument', async () => {
@@ -182,8 +236,8 @@ describe('encodeArgument() — custom-class round-trip via the REAL @nhtio/encod
 })
 
 describe('encodeArgument() — circular + exotic leaf throws E_ISOLATION_UNENCODABLE', () => {
-  it('throws when a circular reference co-exists with an exotic (function) leaf', async () => {
-    const circular: Record<string, unknown> = { onProgress: () => {} }
+  it('throws when a circular reference co-exists with an exotic error leaf', async () => {
+    const circular: Record<string, unknown> = { onProgress: new Error('progress') }
     circular.self = circular
     await expect(encodeArgument(circular, { label: 'args[0]' })).rejects.toThrow(
       E_ISOLATION_UNENCODABLE
@@ -194,7 +248,7 @@ describe('encodeArgument() — circular + exotic leaf throws E_ISOLATION_UNENCOD
 describe('encodeArgument() — encoder-absent simulation', () => {
   it('throws E_ISOLATION_ENCODER_REQUIRED for a whole-argument exotic value with no encoder', async () => {
     setEncoderLoaderForTests(async () => undefined)
-    const fn = (): void => {}
+    const fn = new Error('test')
     await expect(encodeArgument(fn, { label: 'args[0]' })).rejects.toThrow(
       E_ISOLATION_ENCODER_REQUIRED
     )
@@ -202,7 +256,7 @@ describe('encodeArgument() — encoder-absent simulation', () => {
 
   it('throws E_ISOLATION_ENCODER_REQUIRED for a path-sentineled exotic leaf with no encoder', async () => {
     setEncoderLoaderForTests(async () => undefined)
-    const original = { onProgress: () => {} }
+    const original = { onProgress: new Error('test') }
     await expect(encodeArgument(original, { label: 'args[0]' })).rejects.toThrow(
       E_ISOLATION_ENCODER_REQUIRED
     )
@@ -252,25 +306,51 @@ describe('encodeArgument() — injected fake EncoderModule (deterministic escala
 })
 
 describe('encodeArgument() / decodeArgument() — "raw" mode skips traversal entirely', () => {
-  it('ships a bare function AS-IS (untouched) when mode is "raw" — no escalation attempted', async () => {
-    const fn = (): void => {}
-    const wire = await encodeArgument(fn, { label: 'args[0]', mode: 'raw' })
-    expect(wire).toEqual({ enc: 'raw', v: fn })
-    const decoded = await decodeArgument(wire, 'raw', 'args[0]')
-    expect(decoded).toBe(fn)
+  it('rejects a function without a callback context', async () => {
+    await expect(encodeArgument(() => {}, { label: 'args[0]', mode: 'raw' })).rejects.toThrow(
+      'require a callback context'
+    )
   })
 
-  it('a sentinel-shaped-but-unrelated object is still treated as a real sentinel and fails to decode', async () => {
-    // `isNhtioSentinel`'s detection is PURELY STRUCTURAL — any object shaped like
-    // `{ __nhtio$: string }` (a single key, string-valued) is unconditionally treated as a real
-    // encoded sentinel and handed to `encoder.decode()`, regardless of `mode` (mode only matters for
-    // the `nhtio` tier / BYO codec, not for this raw-tier sentinel check) and regardless of whether
-    // the string is genuinely encoder output. A lookalike therefore does NOT pass through untouched —
-    // it throws E_ISOLATION_UNENCODABLE (wrapping the encoder's own decode failure). Confirmed
-    // empirically against the installed peer.
+  it('keeps marker-shaped data unchanged', async () => {
     const lookalike = { __nhtio$: 'not-actually-encoded' }
     const wire = await encodeArgument(lookalike, { mode: 'raw', label: 'args[0]' })
-    await expect(decodeArgument(wire, 'raw', 'args[0]')).rejects.toThrow(E_ISOLATION_UNENCODABLE)
+    await expect(decodeArgument(wire, 'raw', 'args[0]')).resolves.toBe(lookalike)
+  })
+
+  it('rejects malformed paths', async () => {
+    await expect(
+      decodeArgument({ enc: 'raw', v: { a: 1 }, paths: [['a']] }, undefined, 'value')
+    ).rejects.toThrow('Malformed isolation path value')
+  })
+
+  it('rejects unknown encodings and invalid or non-escalatable paths', async () => {
+    await expect(
+      decodeArgument({ enc: 'other', v: 1 } as never, undefined, 'value')
+    ).rejects.toThrow('Malformed isolation wire value')
+    await expect(
+      decodeArgument({ enc: 'raw', v: {}, paths: [['missing']] }, undefined, 'value')
+    ).rejects.toThrow('Malformed isolation path')
+    await expect(
+      decodeArgument(
+        { enc: 'raw', v: { item: encode('plain') }, paths: [['item']] },
+        undefined,
+        'value'
+      )
+    ).rejects.toThrow('Isolation path does not contain an escalatable value')
+  })
+
+  it('enforces configurable decoder limits', async () => {
+    const wire = await encodeArgument(
+      { value: 'x'.repeat(1024) },
+      { mode: 'encoded', label: 'value' }
+    )
+    await expect(
+      decodeArgument(wire, undefined, 'value', { maxInflatedBytes: 64 })
+    ).rejects.toThrow(E_ISOLATION_UNENCODABLE)
+    await expect(
+      decodeArgument(wire, undefined, 'value', { maxInflatedBytes: 4096 })
+    ).resolves.toEqual({ value: 'x'.repeat(1024) })
   })
 
   it('an ordinary (non-sentinel-shaped) object passes through untouched in "raw" mode', async () => {
@@ -305,12 +385,12 @@ describe('encodeArgument() / decodeArgument() — BYO codec (injected { encode, 
       encode: (v: unknown) => `BYO:${JSON.stringify(v)}`,
       decode: (s: string) => JSON.parse(s.slice('BYO:'.length)),
     }
-    const value = { fn: () => {}, plain: 1 } // would normally need the encoder for `fn`
+    const value = { plain: 1 }
     const wire = await encodeArgument(value, { mode: byoCodec, label: 'args[0]' })
     expect(wire.enc).toBe('nhtio')
     expect((wire as { v: string }).v.startsWith('BYO:')).toBe(true)
     const decoded = await decodeArgument(wire, byoCodec, 'args[0]')
-    expect(decoded).toEqual({ plain: 1 }) // the function was dropped by BYO's own JSON encoding — expected
+    expect(decoded).toEqual({ plain: 1 })
   })
 
   it('supports an async BYO codec', async () => {

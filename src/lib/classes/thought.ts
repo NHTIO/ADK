@@ -1,6 +1,7 @@
 import { Identity } from './identity'
 import { Tokenizable } from './tokenizable'
 import { validator } from '@nhtio/validation'
+import { dataOnlySnapshot } from './encodable'
 import { validateOrThrow } from '../utils/validation'
 import { isInstanceOf, isError } from '../utils/guards'
 import { ENCODE_METHOD, DECODE_METHOD } from '../utils/encoder_symbols'
@@ -334,7 +335,7 @@ export class Thought {
    * @returns A {@link RawThought}-shaped snapshot.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return {
+    return dataOnlySnapshot({
       id: this.#id,
       content: this.#content,
       identity: this.#identity,
@@ -342,7 +343,7 @@ export class Thought {
       replayCompatibility: this.#replayCompatibility,
       createdAt: this.#createdAt,
       updatedAt: this.#updatedAt,
-    }
+    })
   }
 
   /**

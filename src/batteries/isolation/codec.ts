@@ -7,14 +7,12 @@
  * 1. **`raw`** — the value crosses untouched (same reference on a linked in-memory port; structurally
  *    cloned by a real transport). Zero-copy, zero-clone at this layer. Used whenever a value contains
  *    no "exotic" leaf.
- * 2. **Path-sentineled raw** — a container that has ordinary JSON-safe data EXCEPT for a small number
- *    of exotic leaves (e.g. one callback buried in an options bag) is cloned ONLY along the paths that
- *    lead to those leaves, with each exotic leaf replaced by a `{ __nhtio$: <encoded string> }`
- *    sentinel; the rest of the container (and the caller's original object) is untouched.
- * 3. **`nhtio`** — a whole exotic value (a bare function/Error/custom-encodable passed directly as an
+ * 2. **Path-encoded raw** — containers are cloned only along paths to exotic leaves. Encoded leaf
+ *    strings replace those leaves, and the envelope lists the paths out of band.
+ * 3. **`nhtio`** — a whole exotic value (an Error/custom-encodable passed directly as an
  *    argument) is encoded in full via `@nhtio/encoder` (or a BYO codec) and shipped as a plain string.
  *
- * "Exotic leaf" = a function, an `Error`, or (when the `@nhtio/encoder` peer is installed) a value the
+ * Function arguments use call-scoped callback handles. An exotic leaf is an `Error` or a value the
  * encoder recognizes as a registered custom-encodable. `TypedArray`/`ArrayBuffer`/`DataView`/`Date`/
  * `RegExp`/`Map`/`Set` are treated as OPAQUE traversal leaves — the traverser never descends into their
  * contents (so a huge `Float32Array` costs O(1) traversal step, not O(bytes)) and they ship raw as-is
@@ -37,15 +35,25 @@ import type { WireError, WireValue } from './protocol'
 
 // ── Encoder peer: lazy + memoized + injectable ──────────────────────────────────────────────────────
 
-/** The slice of `@nhtio/encoder`'s API surface this codec uses. Deliberately non-generic (`unknown` in,
- *  `unknown` out) — this codec always encodes/decodes values whose shape it cannot statically know, so
- *  the real encoder's `<T extends Encodable>`-constrained signature is narrowed away via
- *  {@link defaultEncoderLoader}'s adapter rather than reflected here. */
+/** Decoder resource ceilings; omitted fields use the encoder defaults. */
+export interface IsolationDecodeLimits {
+  /** Maximum cumulative inflated bytes. */
+  maxInflatedBytes?: number
+  /** Maximum nested encoding depth. */
+  maxDepth?: number
+  /** Maximum collection length. */
+  maxArrayLength?: number
+}
+
+/** The non-generic slice of the encoder API used by the isolation codec. */
 export interface EncoderModule {
   /** Encode an arbitrary value to its `@nhtio/encoder` wire string. */
   encode: (value: unknown) => string
   /** Decode a `@nhtio/encoder` wire string back into the original value. */
-  decode: (encoded: string) => unknown
+  decode: (
+    encoded: string,
+    options?: { allowFunctions: false; limits?: IsolationDecodeLimits }
+  ) => unknown
   /** Register a class as custom-encodable so `encode`/`decode` round-trip its instances. */
   registerClass: (ctor: { readonly name: string }) => void
   /** Whether `value` is an instance of a class previously passed to `registerClass`. */
@@ -80,6 +88,7 @@ const defaultEncoderLoader: EncoderLoader = async () => {
 
 let encoderLoader: EncoderLoader = defaultEncoderLoader
 let memoizedEncoder: Promise<EncoderModule | undefined> | undefined
+let loadedEncoder: EncoderModule | undefined
 
 /**
  * @internal Test-only seam: override the encoder loader (e.g. to simulate "peer not installed"). Pass
@@ -88,11 +97,13 @@ let memoizedEncoder: Promise<EncoderModule | undefined> | undefined
 export const setEncoderLoaderForTests = (loader?: EncoderLoader): void => {
   encoderLoader = loader ?? defaultEncoderLoader
   memoizedEncoder = undefined
+  loadedEncoder = undefined
 }
 
 /** Lazily load (and memoize) the optional `@nhtio/encoder` peer. Resolves `undefined` when absent. */
 const loadEncoder = (): Promise<EncoderModule | undefined> => {
-  if (!memoizedEncoder) memoizedEncoder = encoderLoader()
+  if (!memoizedEncoder)
+    memoizedEncoder = encoderLoader().then((encoder) => (loadedEncoder = encoder))
   return memoizedEncoder
 }
 
@@ -237,6 +248,8 @@ export interface CodecContext {
   onEscalate?: (path: PropertyKey[], reason: string) => void
   /** Human-readable label for this argument, used in thrown exception messages (e.g. `'args[0]'`). */
   label: string
+  /** Register a callback encountered in an outgoing argument. */
+  registerCallback?: (callback: (...args: unknown[]) => unknown) => string
 }
 
 /**
@@ -250,6 +263,28 @@ export interface CodecContext {
  */
 export const encodeArgument = async (arg: unknown, ctx: CodecContext): Promise<WireValue> => {
   const mode = ctx.mode ?? 'auto'
+  const scan = scanForExotic(arg, await loadEncoder())
+  const functions = scan.leaves.filter((leaf) => leaf.reason === 'function')
+  if (functions.length) {
+    if (!ctx.registerCallback)
+      throw new TypeError('Isolation function values require a callback context')
+    if (scan.circular) throw new E_ISOLATION_UNENCODABLE([ctx.label])
+    let replaced = arg
+    const callbacks = functions.map((leaf) => {
+      const cbId = ctx.registerCallback!(leaf.value as (...args: unknown[]) => unknown)
+      const path = leaf.path.map(String)
+      if (!path.length) replaced = { cbId }
+      else {
+        const clone = cloneAlongPath(replaced, leaf.path)
+        clone.setLeaf({ cbId })
+        replaced = clone.root
+      }
+      ctx.onEscalate?.(leaf.path, 'callback')
+      return { path, cbId }
+    })
+    const wire = await encodeArgument(replaced, { ...ctx, registerCallback: undefined })
+    return { ...wire, callbacks }
+  }
 
   if (mode === 'raw') {
     return toRawWireValue(arg)
@@ -302,7 +337,7 @@ export const encodeArgument = async (arg: unknown, ctx: CodecContext): Promise<W
     throw new E_ISOLATION_ENCODER_REQUIRED([`${ctx.label}${formatPath(leaves[0].path)}`])
   }
 
-  // Path-clone along each exotic leaf's path ONLY, replacing it with a `{ __nhtio$ }` sentinel. Never
+  // Path-clone along each exotic leaf's path ONLY, replacing it with an encoded string. Never
   // mutates the caller's original object; siblings off every exotic path stay untouched (same refs).
   let root = arg
   for (const leaf of leaves) {
@@ -314,10 +349,10 @@ export const encodeArgument = async (arg: unknown, ctx: CodecContext): Promise<W
       throw new E_ISOLATION_UNENCODABLE([`${ctx.label}${formatPath(leaf.path)}`], { cause: err })
     }
     const { root: newRoot, setLeaf } = cloneAlongPath(root, leaf.path)
-    setLeaf({ __nhtio$: encodedLeaf })
+    setLeaf(encodedLeaf)
     root = newRoot
   }
-  return toRawWireValue(root)
+  return { enc: 'raw', v: root, paths: leaves.map((leaf) => leaf.path.map(String)) }
 }
 
 const formatPath = (path: PropertyKey[]): string =>
@@ -332,90 +367,210 @@ const toRawWireValue = (value: unknown): WireValue => {
   return { enc: 'raw', v: value }
 }
 
-// ── Decode (per-argument) ────────────────────────────────────────────────────────────────────────────
-
-/** A raw value's sentinel shape for a path-cloned exotic leaf. */
-interface NhtioSentinel {
-  __nhtio$: string
+// Custom codecs are untrusted at this boundary, including values nested in collections or instances.
+const assertFunctionFree = (root: unknown): void => {
+  const seen = new WeakSet<object>()
+  const visit = (value: unknown): void => {
+    if (typeof value === 'function')
+      throw new TypeError('Isolation decoded value contains a function')
+    if (value === null || typeof value !== 'object' || seen.has(value)) return
+    seen.add(value)
+    let isMap = false
+    let isSet = false
+    try {
+      Map.prototype.has.call(value, value)
+      isMap = true
+    } catch {
+      try {
+        Set.prototype.has.call(value, value)
+        isSet = true
+      } catch {
+        // Not a native Map or Set; do not inspect its constructor or invoke accessors.
+      }
+    }
+    if (isMap) {
+      for (const [key, entry] of Map.prototype.entries.call(value) as MapIterator<
+        [unknown, unknown]
+      >) {
+        visit(key)
+        visit(entry)
+      }
+    } else if (isSet) {
+      for (const entry of Set.prototype.values.call(value) as SetIterator<unknown>) visit(entry)
+    }
+    for (const key of Reflect.ownKeys(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)
+      if (descriptor && 'value' in descriptor) visit(descriptor.value)
+    }
+  }
+  visit(root)
 }
 
-const isNhtioSentinel = (value: unknown): value is NhtioSentinel =>
-  isObject(value) &&
-  typeof (value as Record<string, unknown>).__nhtio$ === 'string' &&
-  Object.keys(value as object).length === 1
+// ── Decode (per-argument) ────────────────────────────────────────────────────────────────────────────
 
-/**
- * Decode a {@link WireValue} back into the original value, rehydrating any `{ __nhtio$ }` sentinels
- * found while re-traversing a `raw` payload.
- *
- * @param wireValue - The value as it arrived over the wire.
- * @param mode - The SAME codec mode the sender used to encode it (needed for the BYO-codec case; ignored
- *   otherwise — the wire tier (`raw` vs `nhtio`) is otherwise self-describing).
- * @param label - Human-readable label for thrown exception messages.
- */
+/** Decode a wire value, reconstructing only explicitly listed paths. */
 export const decodeArgument = async (
   wireValue: WireValue,
   mode: CodecMode | undefined,
-  label: string
+  label: string,
+  limits?: IsolationDecodeLimits
 ): Promise<unknown> => {
+  if (!wireValue || typeof wireValue !== 'object' || !('v' in wireValue)) {
+    throw new TypeError('Malformed isolation wire value')
+  }
   if (wireValue.enc === 'nhtio') {
+    if (typeof wireValue.v !== 'string') throw new TypeError('Malformed isolation wire value')
     if (typeof mode === 'object') {
-      return mode.decode(wireValue.v)
+      const decoded = await mode.decode(wireValue.v)
+      assertFunctionFree(decoded)
+      return decoded
     }
     const encoder = await loadEncoder()
     if (!encoder) throw new E_ISOLATION_ENCODER_REQUIRED([label])
     try {
-      return encoder.decode(wireValue.v)
+      return encoder.decode(wireValue.v, { allowFunctions: false, limits })
     } catch (err) {
       throw new E_ISOLATION_UNENCODABLE([label], { cause: err })
     }
   }
-
-  // enc === 'raw': re-traverse looking for `{ __nhtio$ }` sentinels to rehydrate. Fast-path: primitives
-  // and objects with no sentinel anywhere pass through completely untouched (same reference).
-  const raw = wireValue.v
-  if (raw === null || typeof raw !== 'object') return raw
-  if (isNhtioSentinel(raw)) {
+  if (wireValue.enc !== 'raw') throw new TypeError('Malformed isolation wire value')
+  const paths = wireValue.paths === undefined ? [] : wireValue.paths
+  if (!Array.isArray(paths)) throw new TypeError('Malformed isolation paths')
+  let root = wireValue.v
+  const seen = new Set<string>()
+  for (const path of paths) {
+    if (
+      !Array.isArray(path) ||
+      !path.length ||
+      path.some(
+        (key) => typeof key !== 'string' || ['__proto__', 'prototype', 'constructor'].includes(key)
+      )
+    ) {
+      throw new TypeError('Malformed isolation path')
+    }
+    const key = JSON.stringify(path)
+    if (seen.has(key)) throw new TypeError('Duplicate isolation path')
+    seen.add(key)
+    let value: unknown = root
+    for (const part of path) {
+      if (!value || typeof value !== 'object' || !Object.hasOwn(value, part))
+        throw new TypeError('Malformed isolation path')
+      value = (value as Record<string, unknown>)[part]
+    }
+    if (typeof value !== 'string') throw new TypeError('Malformed isolation path value')
     const encoder = await loadEncoder()
     if (!encoder) throw new E_ISOLATION_ENCODER_REQUIRED([label])
-    try {
-      return encoder.decode(raw.__nhtio$)
-    } catch (err) {
-      throw new E_ISOLATION_UNENCODABLE([label], { cause: err })
-    }
-  }
-
-  const sentinelPaths: PropertyKey[][] = []
-  new Traverse(raw).forEach((ctx: TraverseContext, node: unknown) => {
-    if (ctx.circular) return
-    // Uniform opaque-container short-circuit (including at the root) — same O(container)-not-O(bytes)
-    // requirement as `scanForExotic`'s encode-side traversal.
-    if (isOpaqueContainer(node)) {
-      ctx.block()
-      return
-    }
-    if (isNhtioSentinel(node)) {
-      sentinelPaths.push(ctx.path.slice())
-      ctx.block()
-    }
-  })
-  if (sentinelPaths.length === 0) return raw
-
-  const encoder = await loadEncoder()
-  if (!encoder) throw new E_ISOLATION_ENCODER_REQUIRED([label])
-  let root: unknown = raw
-  for (const path of sentinelPaths) {
-    const traverseHelper = new Traverse(root)
-    const sentinel = traverseHelper.get(path as PropertyKey[]) as NhtioSentinel
     let decoded: unknown
     try {
-      decoded = encoder.decode(sentinel.__nhtio$)
+      decoded = encoder.decode(value, { allowFunctions: false, limits })
     } catch (err) {
       throw new E_ISOLATION_UNENCODABLE([`${label}${formatPath(path)}`], { cause: err })
     }
-    const { root: newRoot, setLeaf } = cloneAlongPath(root, path)
-    setLeaf(decoded)
-    root = newRoot
+    if (!classifyExotic(decoded, encoder)) {
+      throw new TypeError('Isolation path does not contain an escalatable value')
+    }
+    const cloned = cloneAlongPath(root, path)
+    cloned.setLeaf(decoded)
+    root = cloned.root
+  }
+  return root
+}
+
+/** Encode a synchronous callback argument after the encoder has been loaded. */
+export const encodeSyncCallbackArgument = (value: unknown): WireValue => {
+  if (!loadedEncoder) throw new Error('Synchronous callbacks require the isolation encoder')
+  assertFunctionFree(value)
+  return { enc: 'nhtio', v: loadedEncoder.encode(value) }
+}
+
+/** Decode the synchronous response envelope with functions disabled. */
+export const decodeSyncCallbackResult = (text: string, limits?: IsolationDecodeLimits): unknown => {
+  if (!loadedEncoder) throw new Error('Synchronous callbacks require the isolation encoder')
+  const wire = loadedEncoder.decode(text, { allowFunctions: false, limits }) as WireValue
+  if (!wire || typeof wire !== 'object' || !('v' in wire))
+    throw new TypeError('Malformed isolation wire value')
+  if (wire.enc === 'nhtio') return loadedEncoder.decode(wire.v, { allowFunctions: false, limits })
+  if (wire.enc !== 'raw') throw new TypeError('Malformed isolation wire value')
+  const paths = wire.paths === undefined ? [] : wire.paths
+  if (!Array.isArray(paths)) throw new TypeError('Malformed isolation paths')
+  let root = wire.v
+  const seen = new Set<string>()
+  for (const path of paths) {
+    if (
+      !Array.isArray(path) ||
+      !path.length ||
+      path.some(
+        (key) => typeof key !== 'string' || ['__proto__', 'prototype', 'constructor'].includes(key)
+      )
+    )
+      throw new TypeError('Malformed isolation path')
+    const key = JSON.stringify(path)
+    if (seen.has(key)) throw new TypeError('Duplicate isolation path')
+    seen.add(key)
+    let value: unknown = root
+    for (const part of path) {
+      if (!value || typeof value !== 'object' || !Object.hasOwn(value, part))
+        throw new TypeError('Malformed isolation path')
+      value = (value as Record<string, unknown>)[part]
+    }
+    if (typeof value !== 'string') throw new TypeError('Malformed isolation path value')
+    const decoded = loadedEncoder.decode(value, { allowFunctions: false, limits })
+    if (!classifyExotic(decoded, loadedEncoder))
+      throw new TypeError('Isolation path does not contain an escalatable value')
+    const cloned = cloneAlongPath(root, path)
+    cloned.setLeaf(decoded)
+    root = cloned.root
+  }
+  assertFunctionFree(root)
+  return root
+}
+
+/** Decode an argument and materialize only explicitly listed callback handles. */
+export const decodeCallbackArgument = async (
+  wire: WireValue,
+  mode: CodecMode | undefined,
+  label: string,
+  limits: IsolationDecodeLimits | undefined,
+  makeCallback: (cbId: string) => (...args: unknown[]) => unknown
+): Promise<unknown> => {
+  let root = await decodeArgument(wire, mode, label, limits)
+  const callbacks = wire.callbacks ?? []
+  if (!Array.isArray(callbacks)) throw new TypeError('Malformed isolation callbacks')
+  const seen = new Set<string>()
+  for (const entry of callbacks) {
+    if (
+      !entry ||
+      typeof entry.cbId !== 'string' ||
+      !entry.cbId ||
+      !Array.isArray(entry.path) ||
+      entry.path.some(
+        (key) => typeof key !== 'string' || ['__proto__', 'prototype', 'constructor'].includes(key)
+      )
+    )
+      throw new TypeError('Malformed isolation callback path')
+    const key = JSON.stringify(entry.path)
+    if (seen.has(key)) throw new TypeError('Duplicate isolation callback path')
+    seen.add(key)
+    let handle: unknown = root
+    for (const part of entry.path) {
+      if (!handle || typeof handle !== 'object' || !Object.hasOwn(handle, part))
+        throw new TypeError('Malformed isolation callback path')
+      handle = (handle as Record<string, unknown>)[part]
+    }
+    if (
+      !handle ||
+      typeof handle !== 'object' ||
+      (handle as { cbId?: unknown }).cbId !== entry.cbId ||
+      Object.keys(handle).length !== 1
+    )
+      throw new TypeError('Malformed isolation callback handle')
+    const callback = makeCallback(entry.cbId)
+    if (!entry.path.length) root = callback
+    else {
+      const clone = cloneAlongPath(root, entry.path)
+      clone.setLeaf(callback)
+      root = clone.root
+    }
   }
   return root
 }
@@ -471,12 +626,15 @@ export const toWireError = async (err: unknown, includeRich: boolean): Promise<W
  * failure (missing encoder, corrupt payload, version mismatch) — the baseline is always sufficient for
  * message-signature-based classification.
  */
-export const fromWireError = async (wireError: WireError): Promise<Error> => {
+export const fromWireError = async (
+  wireError: WireError,
+  limits?: IsolationDecodeLimits
+): Promise<Error> => {
   if (wireError.nhtio) {
     const encoder = await loadEncoder()
     if (encoder) {
       try {
-        const decoded = encoder.decode(wireError.nhtio)
+        const decoded = encoder.decode(wireError.nhtio, { allowFunctions: false, limits })
         if (isError(decoded)) return decoded
       } catch {
         // Fall through to the baseline reconstruction below.

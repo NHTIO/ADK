@@ -5,6 +5,7 @@ import { validator } from '@nhtio/validation'
 import { isInstanceOf } from '../utils/guards'
 import { ArtifactTool } from './artifact_tool'
 import { ToolRegistry } from './tool_registry'
+import { dataOnlySnapshot } from './encodable'
 import { default as remarkGfm } from 'remark-gfm'
 import { toString as mdastToString } from 'mdast-util-to-string'
 import { default as remarkFrontmatter } from 'remark-frontmatter'
@@ -663,7 +664,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    * @returns A snapshot consumed by {@link SpooledMarkdownArtifact.[DECODE_METHOD]}.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return { reader: this.readerDescriptor() }
+    return dataOnlySnapshot({ reader: this.readerDescriptor() })
   }
 
   /**

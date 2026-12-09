@@ -117,6 +117,7 @@ const observabilityHooksShape = {
   onAbort: validator.function().optional(),
   onWire: validator.function().optional(),
   onCodecEscalate: validator.function().optional(),
+  onEventError: validator.function().optional(),
   debugPayloads: validator.boolean().optional(),
 }
 
@@ -134,6 +135,15 @@ const autoRespawnSchema = validator
   .unknown(false)
   .optional()
 
+const decodeLimitsSchema = validator
+  .object({
+    maxInflatedBytes: validator.number().integer().positive().optional(),
+    maxDepth: validator.number().integer().positive().optional(),
+    maxArrayLength: validator.number().integer().positive().optional(),
+  })
+  .unknown(false)
+  .optional()
+
 /** Validator schema for `createIsolatedService`'s options bag. */
 export const isolatedServiceOptionsSchema = validator
   .object<{
@@ -141,11 +151,23 @@ export const isolatedServiceOptionsSchema = validator
     disposeGraceMs?: number
     autoRespawn?: object
     encodables?: unknown[]
+    callbacks?: 'async' | 'sync'
+    decodeLimits?: object
+    maxCallbacksPerCall?: number
+    maxInFlightCallbacks?: number
+    syncCallbackMaxBytes?: number
+    syncCallbackTimeoutMs?: number
   }>({
     readyTimeoutMs: validator.number().positive().optional(),
     disposeGraceMs: validator.number().positive().optional(),
     autoRespawn: autoRespawnSchema,
     encodables: encodablesSchema,
+    decodeLimits: decodeLimitsSchema,
+    callbacks: validator.string().valid('async', 'sync').optional(),
+    maxCallbacksPerCall: validator.number().integer().positive().optional(),
+    maxInFlightCallbacks: validator.number().integer().positive().optional(),
+    syncCallbackMaxBytes: validator.number().integer().positive().max(2147483647).optional(),
+    syncCallbackTimeoutMs: validator.number().integer().positive().max(2147483647).optional(),
     ...observabilityHooksShape,
   })
   .unknown(false)
@@ -169,8 +191,9 @@ export const validateIsolatedServiceOptions = <T extends object>(input: T | unde
 
 /** Validator schema for `serveIsolated`/`serveIsolatedOverPort`'s options bag. */
 export const serveIsolatedOptionsSchema = validator
-  .object<{ encodables?: unknown[] }>({
+  .object<{ encodables?: unknown[]; decodeLimits?: object }>({
     encodables: encodablesSchema,
+    decodeLimits: decodeLimitsSchema,
     ...observabilityHooksShape,
   })
   .unknown(false)
@@ -240,6 +263,12 @@ export const spawnIsolatedOptionsSchema = validator
     disposeGraceMs?: number
     autoRespawn?: object
     encodables?: unknown[]
+    callbacks?: 'async' | 'sync'
+    decodeLimits?: object
+    maxCallbacksPerCall?: number
+    maxInFlightCallbacks?: number
+    syncCallbackMaxBytes?: number
+    syncCallbackTimeoutMs?: number
     worker: string
     workerOptions?: object
   }>({
@@ -247,6 +276,12 @@ export const spawnIsolatedOptionsSchema = validator
     disposeGraceMs: validator.number().positive().optional(),
     autoRespawn: autoRespawnSchema,
     encodables: encodablesSchema,
+    decodeLimits: decodeLimitsSchema,
+    callbacks: validator.string().valid('async', 'sync').optional(),
+    maxCallbacksPerCall: validator.number().integer().positive().optional(),
+    maxInFlightCallbacks: validator.number().integer().positive().optional(),
+    syncCallbackMaxBytes: validator.number().integer().positive().max(2147483647).optional(),
+    syncCallbackTimeoutMs: validator.number().integer().positive().max(2147483647).optional(),
     ...observabilityHooksShape,
     worker: workerSpecSchema,
     workerOptions: workerOptionsSchema,

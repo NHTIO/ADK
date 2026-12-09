@@ -65,10 +65,6 @@ const isolationWorkerPrebundle = (): Plugin => {
         'knex': resolve(BASE_DIR, 'tests/_fixtures/knex_browser_stub.ts'),
         'decode-named-character-reference': decodeNamedCharacterReferencePath,
       },
-      // The codec's `@nhtio/encoder` peer is a LAZY dynamic import that only runs when a value
-      // escalates past the raw tier — the specs never do, so leave it external rather than inflate
-      // the bundle (the guest's availability probe handles the unresolvable bare specifier).
-      external: ['@nhtio/encoder', '@nhtio/encoder/type_guards'],
       logLevel: 'silent',
     })
     const out = result.outputFiles?.[0]
@@ -96,6 +92,7 @@ const isolationWorkerPrebundle = (): Plugin => {
         }
         job.then(
           (code) => {
+            res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp')
             res.setHeader('content-type', 'text/javascript')
             res.end(code)
           },
@@ -358,6 +355,12 @@ export default defineConfig(async ({ mode }) => {
         },
         {
           extends: true,
+          server: {
+            headers: {
+              'Cross-Origin-Opener-Policy': 'same-origin',
+              'Cross-Origin-Embedder-Policy': 'require-corp',
+            },
+          },
           resolve: {
             alias: {
               // The root mainFields override skips package `browser` fields; exceljs needs

@@ -17,9 +17,21 @@ upgrading.
 
 ## Unreleased
 
+### Added
+
+- Added the Node `worker_threads` isolation transport.
+- Added opt-in synchronous isolation callbacks for supported transports.
+
+### Changed
+
+- **Orchestration output schemas (breaking):** reason node `outputSchema` is now a declarative object; plans with encoded-string schemas must be re-planned.
+- **Tool persistence (breaking):** tools are stored by name rather than handler source. Legacy records can be read with `decodeAdk` and require a registered tool resolver to run.
+- **Isolation wire format (breaking):** host and guest must use the same ADK version.
+- **Isolation callback arguments are asynchronous (breaking):** guest callbacks are proxies returning Promises; await return values. Host options `maxCallbacksPerCall` and `maxInFlightCallbacks` limit callback use.
+
 ### Security
 
-- Raised the `@nhtio/validation` floor to `^2.20261207.3` and the `@nhtio/encoder` peer floor to `^1.20261111.0` to pick up upstream decoding hardening (closes #54).
+- Raised the `@nhtio/validation` floor to `^2.20261207.3` and the `@nhtio/encoder` peer floor to `^1.20261207.2` to pick up upstream decoding hardening (closes #54).
 
 ## 2026-11-03
 

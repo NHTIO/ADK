@@ -23,8 +23,8 @@
 import { v6 as uuidv6 } from 'uuid'
 import { JSONPath } from 'jsonpath-plus'
 import { validator } from '@nhtio/validation'
-import { resolveSpoolReader } from '@nhtio/adk/common'
 import { isInstanceOf, isObject } from '@nhtio/adk/guards'
+import { dataOnlySnapshot, resolveSpoolReader } from '@nhtio/adk/common'
 import { E_TOON_PEER_MISSING, E_TOON_DECODE_FAILED } from './exceptions'
 import {
   ArtifactTool,
@@ -33,21 +33,6 @@ import {
   ToolRegistry,
   ReaderDescriptor,
 } from '@nhtio/adk/common'
-
-// Well-known @nhtio/encoder contract keys, resolved through the global symbol registry.
-// These are identical to the symbols core uses, with no import edge on the optional peer.
-const ENCODE_METHOD: unique symbol = Symbol.for('@nhtio/encoder:toEncoded')
-const DECODE_METHOD: unique symbol = Symbol.for('@nhtio/encoder:fromEncoded')
-
-/**
- * Lazily-loaded TOON module, cached as a module-level promise.
- *
- * @remarks
- * Shared across all instances of SpooledToonArtifact. Once the promise resolves or rejects,
- * the same promise is reused for all subsequent calls, ensuring the in-flight promise and
- * any error state are preserved globally.
- */
-let toonModulePromise: Promise<Record<string, unknown>> | undefined
 import {
   SpooledArtifact,
   collectArtifactCompatibleIds,
@@ -55,6 +40,12 @@ import {
   defaultSerialise,
 } from '@nhtio/adk/spooled_artifact'
 import type { SpoolReader, ToolMethodDescriptor, DispatchContext } from '@nhtio/adk/types'
+
+const ENCODE_METHOD: unique symbol = Symbol.for('@nhtio/encoder:toEncoded')
+const DECODE_METHOD: unique symbol = Symbol.for('@nhtio/encoder:fromEncoded')
+
+/** Cached lazy TOON import shared by artifact instances. */
+let toonModulePromise: Promise<Record<string, unknown>> | undefined
 
 /** Snapshot payload for the encoder contract; the encoder treats it as opaque. */
 type AdkEncodableSnapshot = unknown
@@ -455,7 +446,7 @@ export class SpooledToonArtifact extends SpooledArtifact {
    * @returns A snapshot consumed by {@link SpooledToonArtifact.[DECODE_METHOD]}.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return { reader: this.readerDescriptor(), options: this.#options }
+    return dataOnlySnapshot({ reader: this.readerDescriptor(), options: this.#options })
   }
 
   /**

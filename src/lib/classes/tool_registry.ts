@@ -1,4 +1,5 @@
 import { isInstanceOf } from '../utils/guards'
+import { dataOnlySnapshot } from './encodable'
 import { E_TOOL_ALREADY_REGISTERED } from '../exceptions/runtime'
 import { ENCODE_METHOD, DECODE_METHOD } from '../utils/encoder_symbols'
 import type { Tool } from './tool'
@@ -339,18 +340,17 @@ export class ToolRegistry {
    * Serialise this ToolRegistry into an `@nhtio/encoder` snapshot.
    *
    * @remarks
-   * Emits the live {@link @nhtio/adk!Tool} instances (the encoder recurses into each — so every tool's
-   * handler-closure caveat from {@link Tool.[ENCODE_METHOD]} applies) plus the hidden-set names. Both
+   * Emits {@link @nhtio/adk!Tool} snapshots and the hidden-set names. Live bindings are resolved by name. Both
    * {@link @nhtio/adk!Tool} and {@link @nhtio/adk!ArtifactTool} entries round-trip to their correct
    * subtype. Round-trips via {@link ToolRegistry.[DECODE_METHOD]}.
    *
    * @returns A `{ tools, hidden }` snapshot.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return {
+    return dataOnlySnapshot({
       tools: this.all(),
       hidden: this.hidden().map((tool) => tool.name),
-    }
+    })
   }
 
   /**

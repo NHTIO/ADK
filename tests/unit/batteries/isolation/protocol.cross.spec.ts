@@ -47,6 +47,29 @@ const tick = (n = 1): Promise<void> =>
 
 const rawValue = (v: unknown): WireValue => ({ enc: 'raw', v })
 
+describe('callback protocol', () => {
+  it('correlates results and errors', async () => {
+    const [a, b] = createLinkedPorts()
+    const host = new HostEndpoint(a, {
+      onCallback: (id, callId, cbId, args) => {
+        expect(callId).toBe('call')
+        expect(args).toEqual([rawValue(2)])
+        host.callbackResult(
+          id,
+          cbId === 'good'
+            ? { ok: true, value: rawValue(3) }
+            : { ok: false, error: { name: 'TypeError', message: 'failed' } }
+        )
+      },
+    })
+    const guest = new GuestEndpoint(b)
+    await expect(guest.callback('call', 'good', [rawValue(2)])).resolves.toEqual(rawValue(3))
+    await expect(guest.callback('call', 'bad', [rawValue(2)])).rejects.toThrow('failed')
+    host.terminate('done')
+    guest.terminate()
+  })
+})
+
 describe('HostEndpoint / GuestEndpoint — call/result correlation', () => {
   it("resolves the call promise with the guest's settled value", async () => {
     const [portA, portB] = createLinkedPorts()
@@ -310,6 +333,25 @@ describe('HostEndpoint — shutdown envelope', () => {
 })
 
 describe('HostEndpoint — terminate()', () => {
+  it('removes the stream sink when posting the start fails', () => {
+    let listener: ((msg: unknown) => void) | undefined
+    const port: PortLike = {
+      post: () => {
+        throw new Error('post failed')
+      },
+      onMessage: (fn) => {
+        listener = fn
+        return () => {}
+      },
+    }
+    const host = new HostEndpoint(port)
+    listener?.({ t: 'ready', encoderAvailable: false })
+    expect(() =>
+      host.startStream('broken', [], { push: () => {}, end: () => {}, error: () => {} })
+    ).toThrow('post failed')
+    expect(host.openStreamCount).toBe(0)
+    host.terminate('done')
+  })
   it('rejects every in-flight call with `reason`', async () => {
     const [portA, portB] = createLinkedPorts()
     new GuestEndpoint(portB, {}) // never settles anything

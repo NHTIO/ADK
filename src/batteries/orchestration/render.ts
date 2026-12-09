@@ -36,6 +36,7 @@
  * because `parse` does not exist. The renderer is a one-way display projection.
  */
 
+import { LegacyOutputSchemaError } from './reason'
 import { NodeRef as NodeRefClass } from './encoding'
 import { isObject, isInstanceOf } from '@nhtio/adk/guards'
 import { outgoing, incoming, nodeById, entryNodes } from './plan'
@@ -111,6 +112,10 @@ export type RenderPlanOptions =
  * @returns the prose projection, as a single string.
  */
 export function renderPlan(plan: RawPlanView, options: RenderPlanOptions): string {
+  for (const node of plan.nodes) {
+    if (node.kind === 'reason' && typeof node.definition.outputSchema === 'string')
+      throw new LegacyOutputSchemaError()
+  }
   const lines: string[] = []
   const ctx: RenderContext = {
     plan,
@@ -311,7 +316,8 @@ const renderNode = (
           lines.push(`${indent}      ref: ${describeNodeRef(part, ctx)}`)
         }
       }
-      lines.push(`${indent}    output schema: ${def.outputSchema}`)
+      if (typeof def.outputSchema === 'string') throw new LegacyOutputSchemaError()
+      lines.push(`${indent}    output schema: ${JSON.stringify(def.outputSchema)}`)
       lines.push(`${indent}    max attempts: ${def.maxAttempts}`)
       renderOutcomesByHandle(ctx, lines, node.id, indent + '    ')
       break

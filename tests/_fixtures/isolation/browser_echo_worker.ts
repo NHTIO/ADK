@@ -20,6 +20,8 @@ import type {
  */
 serveIsolated(browserEchoSpec, ({ emit }: { emit: IsolatedEmitter<typeof browserEchoSpec> }) => ({
   echo: (v: unknown) => v,
+  invoke: async (callback: (value: number) => Promise<number>) => await callback(7),
+  invokeSync: (callback: (value: number) => number) => callback(7) + 1,
   fail: (msg: string) => {
     throw new Error(msg)
   },

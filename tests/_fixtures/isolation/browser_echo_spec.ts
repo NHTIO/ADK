@@ -14,6 +14,10 @@ export const browserEchoSpec = resolveIsolatedServiceSpec({
   methods: {
     /** Returns `v` unchanged — used to assert round-trip fidelity across a real `postMessage` boundary. */
     echo: method<[unknown], unknown>(),
+    /** Await a host callback. */
+    invoke: method<[(value: number) => Promise<number>], number>(),
+    /** Use a synchronous callback result directly. */
+    invokeSync: method<[(value: number) => number], number>(),
     /** Always throws `new Error(msg)` — used to assert error round-trip across the wire. */
     fail: method<[string], never>(),
     /** Never resolves/rejects on its own; rejects once the host's abort signal fires — used to assert

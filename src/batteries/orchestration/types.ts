@@ -21,6 +21,7 @@ import type { renderPlan } from './render'
 import type { planOutline } from './outline'
 import type { Tool } from '@nhtio/adk/common'
 import type { PlanLockFactory } from './locks'
+import type { OutputSchema } from './output_schema'
 import type { NodeRef, ParamRef } from './encoding'
 import type { rawPlan, rawOps, rawDiff } from './raw'
 import type { DateTime, Duration, Interval } from 'luxon'
@@ -408,21 +409,8 @@ export type PromptPart = { text: string } | NodeRef
 export interface ReasonNodeDefinition {
   /** The prompt as a sequence of literal text and references, joined immediately before dispatch. */
   prompt: PromptPart[]
-  /**
-   * The output schema as an ENCODED STRING, not a live `Schema`. A live validation schema is NOT
-   * `Encodable` — encoding one throws
-   * `E_UNENCODABLE_VALUE: Value of type symbol (Symbol(override)) is not encodable` — so
-   * embedding it would make the plan unpersistable.
-   *
-   * The repo already solved this exact problem in `Tool` (src/lib/classes/tool.ts:449-490):
-   * `[ENCODE_METHOD]` stores `encodeSchema(this.#inputSchema)` and `[DECODE_METHOD]` rebuilds it.
-   * NOTE the real export names — `@nhtio/validation` exports `encode` and `decode`, and
-   * tool.ts:7 aliases them at the import:
-   * `import { validator, encode as encodeSchema, decode as decodeSchema } from '@nhtio/validation'`.
-   * There is no export literally named `encodeSchema`. Use the same aliasing so the call sites
-   * read unambiguously next to the encoder's own `encode`/`decode`.
-   */
-  outputSchema: string
+  /** Data-only output schema, compiled at execution time. */
+  outputSchema: OutputSchema
   /** Bounds the retry loop when the model's forced-tool args fail validation. Required, no default. */
   maxAttempts: number
 }

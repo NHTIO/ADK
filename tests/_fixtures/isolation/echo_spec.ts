@@ -16,6 +16,8 @@ export const echoSpec = resolveIsolatedServiceSpec({
     echo: method<[unknown], unknown>(),
     /** Always throws `new Error(msg)` — used to assert error round-trip across the wire. */
     fail: method<[string], never>(),
+    /** Invokes the supplied progress callback. */
+    invoke: method<[{ onProgress: (n: number) => Promise<number> }], number>(),
     /** Calls `process.exit(code)` inside the guest — used to assert crash containment. Never resolves
      *  (the guest exits before it can reply). */
     die: method<[number], never>(),

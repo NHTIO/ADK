@@ -20,6 +20,8 @@
  */
 export { Tokenizable, TokenEncoding } from './lib/classes/tokenizable'
 
+export { dataOnlySnapshot } from './lib/classes/encodable'
+
 /**
  * @primaryExport
  */
@@ -269,3 +271,12 @@ export type {
   MarkdownCodeEntry,
   MarkdownSection,
 } from './lib/classes/spooled_markdown_artifact'
+
+/** Tool name resolution for persisted snapshots. */
+export {
+  registerToolResolver,
+  unregisterToolResolver,
+  resolveTool,
+  UnboundToolError,
+} from './lib/contracts/tool_resolvers'
+export type { ToolResolver } from './lib/contracts/tool_resolvers'

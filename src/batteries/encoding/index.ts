@@ -20,8 +20,8 @@
  * ::: what this battery does NOT do
  * It serialises the **conversation graph**, not your storage. It does not persist anything — it turns a
  * live object tree into a string and back. It does not conjure live bindings: a reader handle decodes to
- * a working reader only if you registered a resolver for its tag. It does not make closures portable: a
- * {@link @nhtio/adk!Tool} handler serialises by source text only (see {@link @nhtio/adk!Tool}). And it
+ * a working reader only if you registered a resolver for its tag. Tool bindings are resolved by name
+ * via {@link registerToolResolver}, not serialized. And it
  * cannot serialise a {@link @nhtio/adk!TurnGate} — a live pending Promise has no serialised form.
  * :::
  *
@@ -51,7 +51,7 @@
  * ```
  */
 
-import { registerClass } from '@nhtio/encoder'
+import { registerClass, decode } from '@nhtio/encoder'
 import {
   InMemorySpoolReader,
   SPOOL_READER_TAG_IN_MEMORY,
@@ -83,6 +83,7 @@ import {
   Media,
 } from '@nhtio/adk/common'
 import type { LocatorValue } from '@nhtio/adk/common'
+import type { DecodeOptions, Encodable } from '@nhtio/encoder'
 
 /**
  * Re-export the resolver-registration functions so consumers wire durable-store bindings from one place.
@@ -90,6 +91,10 @@ import type { LocatorValue } from '@nhtio/adk/common'
 export {
   registerMediaReaderResolver,
   registerSpoolReaderResolver,
+  registerToolResolver,
+  unregisterToolResolver,
+  resolveTool,
+  UnboundToolError,
   resolveMediaReader,
   resolveSpoolReader,
 } from '@nhtio/adk/common'
@@ -98,7 +103,21 @@ export type {
   LocatorValue,
   MediaReaderResolver,
   SpoolReaderResolver,
+  ToolResolver,
 } from '@nhtio/adk/common'
+
+/**
+ * Decode stored ADK data, skipping function bodies by default, including legacy tool snapshots.
+ *
+ * @remarks
+ * Explicitly setting `allowFunctions: true` reconstructs function source, including dynamic
+ * Tokenizable evaluators and Retrievable artifact constructors. Only use it for data you produced
+ * yourself. Tool handlers are never shipped as functions.
+ */
+export const decodeAdk = <T extends Encodable = Encodable>(
+  input: string,
+  options?: DecodeOptions
+): T => decode<T>(input, { allowFunctions: false, onDisallowedFunction: 'skip', ...options })
 
 /**
  * Every ADK primitive that opts in to the `@nhtio/encoder` custom-class contract.

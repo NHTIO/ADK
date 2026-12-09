@@ -1,5 +1,6 @@
 import { Tokenizable } from './tokenizable'
 import { validator } from '@nhtio/validation'
+import { dataOnlySnapshot } from './encodable'
 import { validateOrThrow } from '../utils/validation'
 import { isInstanceOf, isError, isObject } from '../utils/guards'
 import { ENCODE_METHOD, DECODE_METHOD } from '../utils/encoder_symbols'
@@ -212,10 +213,10 @@ export class Identity {
    * @returns A {@link RawIdentity}-shaped snapshot.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return {
+    return dataOnlySnapshot({
       identifier: this.#identifier,
       representation: this.#representation,
-    }
+    })
   }
 
   /**

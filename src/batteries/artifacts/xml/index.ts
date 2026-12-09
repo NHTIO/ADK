@@ -32,16 +32,11 @@
 import { v6 as uuidv6 } from 'uuid'
 import { JSONPath } from 'jsonpath-plus'
 import { validator } from '@nhtio/validation'
-import { resolveSpoolReader } from '@nhtio/adk/common'
 import { SpooledJsonArtifact } from '@nhtio/adk/common'
 import { isInstanceOf, isError, isObject } from '@nhtio/adk/guards'
+import { dataOnlySnapshot, resolveSpoolReader } from '@nhtio/adk/common'
 import { E_XML_PARSER_PEER_MISSING, E_XML_PARSE_FAILED } from './exceptions'
 import { ArtifactTool, Tool, ToolRegistry, ReaderDescriptor } from '@nhtio/adk/common'
-
-// Well-known @nhtio/encoder contract keys, resolved through the global symbol registry.
-// These are identical to the symbols core uses, with no import edge on the optional peer.
-const ENCODE_METHOD: unique symbol = Symbol.for('@nhtio/encoder:toEncoded')
-const DECODE_METHOD: unique symbol = Symbol.for('@nhtio/encoder:fromEncoded')
 import {
   SpooledArtifact,
   collectArtifactCompatibleIds,
@@ -51,6 +46,9 @@ import {
 import type { SpoolReader } from '@nhtio/adk/types'
 import type { XMLParser, XMLBuilder } from 'fast-xml-parser'
 import type { ToolMethodDescriptor, DispatchContext } from '@nhtio/adk/types'
+
+const ENCODE_METHOD: unique symbol = Symbol.for('@nhtio/encoder:toEncoded')
+const DECODE_METHOD: unique symbol = Symbol.for('@nhtio/encoder:fromEncoded')
 
 /** Snapshot payload for the encoder contract; the encoder treats it as opaque. */
 type AdkEncodableSnapshot = unknown
@@ -521,11 +519,11 @@ export class SpooledXmlArtifact extends SpooledArtifact {
    * @returns A snapshot consumed by {@link SpooledXmlArtifact.[DECODE_METHOD]}.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return {
+    return dataOnlySnapshot({
       reader: this.readerDescriptor(),
       attributeNamePrefix: this.#attributeNamePrefix,
       ignoreAttributes: this.#ignoreAttributes,
-    }
+    })
   }
 
   /**

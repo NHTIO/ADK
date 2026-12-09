@@ -2,6 +2,7 @@ import { Media } from './media'
 import { Identity } from './identity'
 import { Tokenizable } from './tokenizable'
 import { validator } from '@nhtio/validation'
+import { dataOnlySnapshot } from './encodable'
 import { validateOrThrow } from '../utils/validation'
 import { isInstanceOf, isError } from '../utils/guards'
 import { ENCODE_METHOD, DECODE_METHOD } from '../utils/encoder_symbols'
@@ -302,7 +303,7 @@ export class Message {
    * @returns A {@link RawMessage}-shaped snapshot.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return {
+    return dataOnlySnapshot({
       id: this.#id,
       role: this.#role,
       content: this.#content,
@@ -312,7 +313,7 @@ export class Message {
       identity: this.#identity,
       createdAt: this.#createdAt,
       updatedAt: this.#updatedAt,
-    }
+    })
   }
 
   /**

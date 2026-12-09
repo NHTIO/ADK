@@ -333,6 +333,9 @@ export interface CrashInfo {
  * interface, never a concrete Worker/ChildProcess type.
  */
 export interface IsolationTransport {
+  /** Whether the transport can exchange SharedArrayBuffer values with its guest. Omission means false.
+   * This capability alone does not enable synchronous callbacks. */
+  readonly supportsSyncCallbacks?: boolean
   /** Spawn (or reuse) the guest and resolve once a {@link PortLike} is ready to exchange envelopes. */
   connect(): Promise<PortLike>
   /** Tear down the guest unconditionally (kill/terminate). May be sync or async. */

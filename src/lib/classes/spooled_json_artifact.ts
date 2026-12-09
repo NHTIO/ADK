@@ -3,6 +3,7 @@ import { JSONPath } from 'jsonpath-plus'
 import { validator } from '@nhtio/validation'
 import { ArtifactTool } from './artifact_tool'
 import { ToolRegistry } from './tool_registry'
+import { dataOnlySnapshot } from './encodable'
 import { isInstanceOf, isObject } from '../utils/guards'
 import { resolveSpoolReader } from '../contracts/reader_resolvers'
 import { ENCODE_METHOD, DECODE_METHOD } from '../utils/encoder_symbols'
@@ -458,7 +459,7 @@ export class SpooledJsonArtifact<T = unknown> extends SpooledArtifact {
    * @returns A snapshot consumed by {@link SpooledJsonArtifact.[DECODE_METHOD]}.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return { reader: this.readerDescriptor(), format: this.#format }
+    return dataOnlySnapshot({ reader: this.readerDescriptor(), format: this.#format })
   }
 
   /**

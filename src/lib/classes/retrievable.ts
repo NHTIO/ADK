@@ -1,5 +1,6 @@
 import { Tokenizable } from './tokenizable'
 import { validator } from '@nhtio/validation'
+import { dataOnlySnapshot } from './encodable'
 import { SpooledArtifact } from './spooled_artifact'
 import { validateOrThrow } from '../utils/validation'
 import { isInstanceOf, isError } from '../utils/guards'
@@ -348,15 +349,17 @@ export class Retrievable {
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
     return {
-      id: this.#id,
-      content: this.#content,
-      trustTier: this.#trustTier,
-      source: this.#source,
-      kind: this.#kind,
-      score: this.#score,
-      createdAt: this.#createdAt,
-      updatedAt: this.#updatedAt,
-      inline: this.#inline,
+      ...dataOnlySnapshot({
+        id: this.#id,
+        content: this.#content,
+        trustTier: this.#trustTier,
+        source: this.#source,
+        kind: this.#kind,
+        score: this.#score,
+        createdAt: this.#createdAt,
+        updatedAt: this.#updatedAt,
+        inline: this.#inline,
+      }),
       artifactConstructor: this.#artifactConstructor,
     }
   }

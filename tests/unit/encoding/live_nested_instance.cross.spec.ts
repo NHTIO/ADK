@@ -12,10 +12,14 @@ import { ToolCall } from '../../../src/lib/classes/tool_call'
 import { Tokenizable } from '../../../src/lib/classes/tokenizable'
 import { Retrievable } from '../../../src/lib/classes/retrievable'
 import { ToolRegistry } from '../../../src/lib/classes/tool_registry'
-import { registerAdkEncodables } from '../../../src/batteries/encoding'
 import { SpooledArtifact } from '../../../src/lib/classes/spooled_artifact'
 import { inMemoryMediaReader } from '../../../src/lib/helpers/media_readers'
 import { InMemorySpoolReader } from '../../../src/batteries/storage/in_memory'
+import {
+  registerAdkEncodables,
+  registerToolResolver,
+  unregisterToolResolver,
+} from '../../../src/batteries/encoding'
 
 // Audit for issue #38: a LIVE encodable instance (e.g. an `Identity` handed off the runtime to a
 // storage callback) re-wrapped into a fresh primitive used to throw `E_ENCODING_FAILED`. Root cause:
@@ -36,6 +40,24 @@ const encodesOK = (label: string, v: unknown) => {
 }
 
 describe('encoding — live nested instance through a constructor (issue #38)', () => {
+  it('rejects a function in a message attachment registry', () => {
+    const media = Media.userAttachment({
+      id: 'media',
+      kind: 'image',
+      mimeType: 'image/png',
+      filename: 'image.png',
+      reader: inMemoryMediaReader(new Uint8Array([1])),
+    })
+    media.stash.set('nested', { callback: () => 'no' })
+    const message = new Message({
+      id: 'm',
+      role: 'user',
+      attachments: [media],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+    expect(() => encode(message as never)).toThrow()
+  })
   // Regression for the AI-review finding on the issue-#38 fix: the live-instance passthrough must
   // trust a genuine brand, not a `constructor.name` match. `Identity.isIdentity` intentionally falls
   // back to a name comparison for cross-realm reach, so a hand-rolled look-alike satisfies it — but a
@@ -262,8 +284,11 @@ describe('encoding — live nested instance through a constructor (issue #38)', 
       meta: { owner: 'team' },
     })
     encodesOK('ToolRegistry<liveTool>', new ToolRegistry([tool]))
+    registerToolResolver('echo', () => tool)
     const reg = decode(encode(new ToolRegistry([tool]) as never)) as unknown as ToolRegistry
+    unregisterToolResolver('echo')
     const decodedTool = reg.all()[0]
+    expect(decodedTool).toBe(tool)
     encodesOK('ToolRegistry<decodedTool>', new ToolRegistry([decodedTool]))
   })
 

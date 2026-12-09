@@ -144,7 +144,11 @@ describe('renderPlan', () => {
       {
         id: 'reason_node',
         kind: 'reason',
-        definition: { prompt: [{ text: 'why?' }], outputSchema: 'encoded', maxAttempts: 2 },
+        definition: {
+          prompt: [{ text: 'why?' }],
+          outputSchema: { type: 'object', fields: {} },
+          maxAttempts: 2,
+        },
       },
       {
         id: 'transform_node',

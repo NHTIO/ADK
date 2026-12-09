@@ -20,6 +20,7 @@
 
 import { sha256 } from 'js-sha256'
 import { isInstanceOf } from '@nhtio/adk/guards'
+import { dataOnlySnapshot } from '@nhtio/adk/common'
 import { ENCODE_METHOD, DECODE_METHOD, encode, registerClass } from '@nhtio/encoder'
 import type { Encodable } from '@nhtio/encoder'
 import type { RawPlanView, NodeId, BranchId } from './types'
@@ -84,7 +85,12 @@ export class NodeRef {
 
   /** Emit a plain snapshot of the fields for the encoder. */
   [ENCODE_METHOD](): Record<string, unknown> {
-    return { node: this.node, select: this.select, path: this.path, branchId: this.branchId }
+    return dataOnlySnapshot({
+      node: this.node,
+      select: this.select,
+      path: this.path,
+      branchId: this.branchId,
+    })
   }
 
   /** Rebuild an instance from a {@link NodeRef.[ENCODE_METHOD]} snapshot. */
@@ -124,7 +130,7 @@ export class ParamRef {
 
   /** Emit a plain snapshot of the fields for the encoder. */
   [ENCODE_METHOD](): Record<string, unknown> {
-    return { path: this.path }
+    return dataOnlySnapshot({ path: this.path })
   }
 
   /** Rebuild an instance from a {@link ParamRef.[ENCODE_METHOD]} snapshot. */

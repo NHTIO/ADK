@@ -258,6 +258,8 @@ export const createWorkerTransport = (
   }
 
   return {
+    supportsSyncCallbacks:
+      typeof SharedArrayBuffer !== 'undefined' && globalThis.crossOriginIsolated === true,
     connect,
     terminate,
     onCrash: (fn) => {

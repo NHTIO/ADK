@@ -3,6 +3,7 @@ import { Registry } from './registry'
 import { isError } from '../utils/guards'
 import { validator } from '@nhtio/validation'
 import { isInstanceOf } from '../utils/guards'
+import { dataOnlySnapshot } from './encodable'
 import { encodeBase64 } from '../helpers/base64'
 import { validateOrThrow } from '../utils/validation'
 import { resolveMediaReader } from '../contracts/reader_resolvers'
@@ -457,7 +458,7 @@ export class Media {
     if (!descriptor) {
       throw new E_READER_NOT_DESCRIBABLE(['reader'])
     }
-    return {
+    return dataOnlySnapshot({
       id: this.#id,
       kind: this.#kind,
       mimeType: this.#mimeType,
@@ -467,7 +468,7 @@ export class Media {
       modalityHazard: this.#modalityHazard,
       stash: this.#stash.all(),
       reader: descriptor,
-    }
+    })
   }
 
   /**

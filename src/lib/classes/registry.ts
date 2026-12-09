@@ -1,6 +1,7 @@
 import { dset } from 'dset'
 import { klona } from 'klona'
 import { default as delve } from 'dlv'
+import { dataOnlySnapshot } from './encodable'
 import { isInstanceOf, isObject } from '../utils/guards'
 import { ENCODE_METHOD, DECODE_METHOD } from '../utils/encoder_symbols'
 import { E_INVALID_INITIAL_REGISTRY_VALUE } from '../exceptions/runtime'
@@ -143,7 +144,7 @@ export class Registry {
    * @returns A deep-cloned plain-object snapshot of the store.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return this.all()
+    return dataOnlySnapshot(this.all())
   }
 
   /**

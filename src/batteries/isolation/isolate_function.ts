@@ -48,7 +48,7 @@
 import { nextCorrelationId } from './protocol'
 import { isError, isObject } from '@nhtio/adk/guards'
 import { createException } from '@nhtio/adk/factories'
-import { decodeArgument, encodeArgument, fromWireError } from './codec'
+import { decodeArgument, encodeArgument } from './codec'
 import {
   E_ISOLATED_CRASHED,
   E_ISOLATED_TERMINATED,
@@ -267,7 +267,12 @@ export const isolateFunction = <A extends unknown[], R>(
       if (!waiter) return
       pending.delete(envelope.id)
       if (envelope.ok) {
-        void decodeArgument(envelope.value as WireValue, 'auto', `${label} result`).then(
+        const wire = envelope.value as WireValue
+        if (!wire || wire.enc !== 'raw' || wire.paths?.length) {
+          waiter.reject(new TypeError('isolateFunction accepts raw values only'))
+          return
+        }
+        void decodeArgument(wire, 'raw', `${label} result`).then(
           (value) => waiter.resolve(value as R),
           (err) => waiter.reject(err)
         )
@@ -276,7 +281,13 @@ export const isolateFunction = <A extends unknown[], R>(
           message: 'unknown isolateFunction guest error',
           name: 'Error',
         }
-        void fromWireError(wireError).then((err) => waiter.reject(err))
+        const err = new Error(
+          typeof wireError.message === 'string'
+            ? wireError.message
+            : 'unknown isolateFunction guest error'
+        )
+        err.name = typeof wireError.name === 'string' ? wireError.name : 'Error'
+        waiter.reject(err)
       }
     }
     const onError = (ev: BrowserErrorEvent): void => {
@@ -309,7 +320,7 @@ export const isolateFunction = <A extends unknown[], R>(
         encodeArgument(arg, { mode: 'auto', label: `${label} args[${index}]` })
       )
     )
-    const badIndex = encodedArgs.findIndex((wv) => wv.enc !== 'raw')
+    const badIndex = encodedArgs.findIndex((wv) => wv.enc !== 'raw' || (wv.paths?.length ?? 0) > 0)
     if (badIndex !== -1) {
       throw new E_ISOLATE_FUNCTION_ARG_UNSUPPORTED([`${label} args[${badIndex}]`])
     }

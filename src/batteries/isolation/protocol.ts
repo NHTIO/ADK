@@ -28,7 +28,18 @@ import type { PortLike } from './types'
  * Node transports ignore it.
  */
 export type WireValue =
-  { enc: 'raw'; v: unknown; transfer?: unknown[] } | { enc: 'nhtio'; v: string }
+  | {
+      enc: 'raw'
+      v: unknown
+      paths?: string[][]
+      callbacks?: Array<{ path: string[]; cbId: string }>
+      transfer?: unknown[]
+    }
+  | {
+      enc: 'nhtio'
+      v: string
+      callbacks?: Array<{ path: string[]; cbId: string }>
+    }
 
 /**
  * An error as it crosses the wire. `message`/`name`/`stack` are ALWAYS present baseline string fields
@@ -53,18 +64,33 @@ export interface WireError {
 
 /** Host → guest envelopes. */
 export type HostToGuestEnvelope =
-  | { t: 'call'; id: string; method: string; args: WireValue[] }
+  | {
+      t: 'call'
+      id: string
+      method: string
+      args: WireValue[]
+      syncCallback?: { buffer: SharedArrayBuffer; timeoutMs: number }
+    }
   | { t: 'hostresult'; id: string; ok: true; value: WireValue | string }
-  | { t: 'hostresult'; id: string; ok: false; error?: WireError; value?: string }
+  | {
+      t: 'hostresult'
+      id: string
+      ok: false
+      error?: WireError
+      value?: string
+    }
   | { t: 'abort'; id: string }
   | { t: 'stream:start'; id: string; stream: string; args: WireValue[] }
   | { t: 'stream:cancel'; id: string; reason?: WireValue }
   | { t: 'shutdown' }
+  | { t: 'cbres'; id: string; ok: true; value: WireValue }
+  | { t: 'cbres'; id: string; ok: false; error: WireError }
 
 /** Guest → host envelopes. */
 export type GuestToHostEnvelope =
   | { t: 'ready'; encoderAvailable: boolean }
   | { t: 'hostcall'; id: string; method: string; args: WireValue[] }
+  | { t: 'cb'; id: string; callId: string; cbId: string; args: WireValue[] }
   | { t: 'result'; id: string; ok: true; value: WireValue }
   | { t: 'result'; id: string; ok: false; error: WireError }
   | { t: 'stream:delta'; id: string; delta: WireValue }
@@ -128,6 +154,8 @@ export interface HostEndpointHooks {
   onEvent?: (channel: string, payload: WireValue) => void
   /** A guest-to-host capability request arrived. It is deliberately independent of `call`. */
   onHostcall?: (id: string, method: string, args: WireValue[]) => void
+  /** A guest invoked a call-scoped callback. */
+  onCallback?: (id: string, callId: string, cbId: string, args: WireValue[]) => void
   /** Any envelope was sent (`dir: 'out'`) or received (`dir: 'in'`) — for wire tracing. */
   onEnvelope?: (dir: 'out' | 'in', envelope: WireEnvelope) => void
 }
@@ -214,6 +242,10 @@ export class HostEndpoint {
         for (const q of queued) this.#send(q)
         return
       }
+      case 'cb': {
+        this.#hooks.onCallback?.(envelope.id, envelope.callId, envelope.cbId, envelope.args)
+        return
+      }
       case 'hostcall': {
         this.#hooks.onHostcall?.(envelope.id, envelope.method, envelope.args)
         void this.#dispatchHostcall(envelope)
@@ -257,16 +289,35 @@ export class HostEndpoint {
    * Issue a request/response call. Resolves with the guest's returned {@link WireValue}, rejects with a
    * reconstructed `Error` (see {@link wireErrorToError}) on failure or on `terminate()`.
    */
-  call(method: string, args: WireValue[]): { id: string; promise: Promise<WireValue> } {
+  call(
+    method: string,
+    args: WireValue[],
+    correlationId?: string,
+    syncCallback?: { buffer: SharedArrayBuffer; timeoutMs: number }
+  ): { id: string; promise: Promise<WireValue> } {
     if (this.#terminated) {
       const id = nextCorrelationId()
-      return { id, promise: Promise.reject(new Error('HostEndpoint has been terminated')) }
+      return {
+        id,
+        promise: Promise.reject(new Error('HostEndpoint has been terminated')),
+      }
     }
-    const id = nextCorrelationId()
+    const id = correlationId ?? nextCorrelationId()
     const promise = new Promise<WireValue>((resolve, reject) => {
       this.#pending.set(id, { resolve, reject })
     })
-    this.#sendOrQueue({ t: 'call', id, method, args })
+    try {
+      this.#sendOrQueue({
+        t: 'call',
+        id,
+        method,
+        args,
+        ...(syncCallback ? { syncCallback } : {}),
+      })
+    } catch (error) {
+      this.#pending.delete(id)
+      throw error
+    }
     return { id, promise }
   }
 
@@ -277,7 +328,10 @@ export class HostEndpoint {
     if (!handler) {
       this.hostresult(envelope.id, {
         ok: false,
-        error: { name: 'Error', message: `Unknown host method "${envelope.method}"` },
+        error: {
+          name: 'Error',
+          message: `Unknown host method "${envelope.method}"`,
+        },
       })
       return
     }
@@ -329,9 +383,20 @@ export class HostEndpoint {
       release()
       this.hostresult(envelope.id, {
         ok: false,
-        error: { name: 'Error', message: isError(error) ? error.message : String(error) },
+        error: {
+          name: 'Error',
+          message: isError(error) ? error.message : String(error),
+        },
       })
     }
+  }
+
+  /** Reply to a callback invocation. */
+  callbackResult(
+    id: string,
+    result: { ok: true; value: WireValue } | { ok: false; error: WireError }
+  ): void {
+    if (!this.#terminated) this.#send({ t: 'cbres', id, ...result })
   }
 
   /** Post a guest capability result. Unknown/late ids are harmlessly ignored by the guest. */
@@ -355,10 +420,15 @@ export class HostEndpoint {
    * necessarily even exists, if not yet `ready`) and a `sink` the caller wires to a `ReadableStream`
    * controller.
    */
-  startStream(stream: string, args: WireValue[], sink: StreamSink): string {
-    const id = nextCorrelationId()
+  startStream(stream: string, args: WireValue[], sink: StreamSink, correlationId?: string): string {
+    const id = correlationId ?? nextCorrelationId()
     this.#streams.set(id, sink)
-    this.#sendOrQueue({ t: 'stream:start', id, stream, args })
+    try {
+      this.#sendOrQueue({ t: 'stream:start', id, stream, args })
+    } catch (error) {
+      this.#streams.delete(id)
+      throw error
+    }
     return id
   }
 
@@ -404,7 +474,13 @@ export const wireErrorToError = (wireError: WireError): Error => {
 /** Hooks {@link GuestEndpoint} invokes for the guest server (`serve.ts`) to react to. */
 export interface GuestEndpointHooks {
   /** A `call` envelope arrived — resolve/reject `settle` with the method's outcome. */
-  onCall?: (id: string, method: string, args: WireValue[], signal: AbortSignal) => void
+  onCall?: (
+    id: string,
+    method: string,
+    args: WireValue[],
+    signal: AbortSignal,
+    syncCallback?: { buffer: SharedArrayBuffer; timeoutMs: number }
+  ) => void
   /** A host capability result arrived. */
   onHostResult?: (
     id: string,
@@ -431,9 +507,16 @@ export class GuestEndpoint {
   readonly #hooks: GuestEndpointHooks
   readonly #callAborts = new Map<string, AbortController>()
   readonly #streamAborts = new Map<string, AbortController>()
+  readonly #callbacks = new Map<
+    string,
+    { resolve: (value: WireValue) => void; reject: (error: Error) => void }
+  >()
   readonly #hostcalls = new Map<
     string,
-    { resolve: (value: WireValue | string) => void; reject: (error: Error) => void }
+    {
+      resolve: (value: WireValue | string) => void
+      reject: (error: Error) => void
+    }
   >()
 
   constructor(port: PortLike, hooks: GuestEndpointHooks = {}) {
@@ -452,6 +535,14 @@ export class GuestEndpoint {
     if (!envelope || typeof (envelope as { t?: unknown }).t !== 'string') return
     this.#hooks.onEnvelope?.('in', envelope)
     switch (envelope.t) {
+      case 'cbres': {
+        const pending = this.#callbacks.get(envelope.id)
+        if (!pending) return
+        this.#callbacks.delete(envelope.id)
+        if (envelope.ok) pending.resolve(envelope.value)
+        else pending.reject(wireErrorToError(envelope.error))
+        return
+      }
       case 'hostresult': {
         const pending = this.#hostcalls.get(envelope.id)
         if (!pending) return
@@ -465,7 +556,13 @@ export class GuestEndpoint {
       case 'call': {
         const controller = new AbortController()
         this.#callAborts.set(envelope.id, controller)
-        this.#hooks.onCall?.(envelope.id, envelope.method, envelope.args, controller.signal)
+        this.#hooks.onCall?.(
+          envelope.id,
+          envelope.method,
+          envelope.args,
+          controller.signal,
+          envelope.syncCallback
+        )
         return
       }
       case 'abort': {
@@ -490,6 +587,20 @@ export class GuestEndpoint {
     }
   }
 
+  /** Invoke a call-scoped callback and await its correlated reply. */
+  callback(callId: string, cbId: string, args: WireValue[]): Promise<WireValue> {
+    const id = `b${nextCorrelationId()}`
+    return new Promise((resolve, reject) => {
+      this.#callbacks.set(id, { resolve, reject })
+      this.#send({ t: 'cb', id, callId, cbId, args })
+    })
+  }
+
+  /** Send a synchronous callback request without registering a promise. */
+  callbackSync(callId: string, cbId: string, args: WireValue[]): void {
+    this.#send({ t: 'cb', id: `b${nextCorrelationId()}`, callId, cbId, args })
+  }
+
   /** Issue a guest-to-host capability request using the separate hostcall id space. */
   hostcall(
     method: string,
@@ -498,7 +609,10 @@ export class GuestEndpoint {
   ): { id: string; promise: Promise<WireValue | string> } {
     const id = `h${nextCorrelationId()}`
     if (maxBytes !== undefined && measureHostcallBytes({ method, args }) > maxBytes) {
-      return { id, promise: Promise.reject(new Error('Hostcall arguments exceed byte limit')) }
+      return {
+        id,
+        promise: Promise.reject(new Error('Hostcall arguments exceed byte limit')),
+      }
     }
     const promise = new Promise<WireValue | string>((resolve, reject) => {
       this.#hostcalls.set(id, { resolve, reject })
@@ -543,6 +657,8 @@ export class GuestEndpoint {
 
   /** Reject all guest capability requests when this endpoint is stopped. */
   terminate(reason = 'GuestEndpoint has been terminated'): void {
+    for (const pending of this.#callbacks.values()) pending.reject(new Error(reason))
+    this.#callbacks.clear()
     for (const pending of this.#hostcalls.values()) pending.reject(new Error(reason))
     this.#hostcalls.clear()
   }

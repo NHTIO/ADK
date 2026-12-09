@@ -20,9 +20,9 @@
 import { v6 as uuidv6 } from 'uuid'
 import { JSONPath } from 'jsonpath-plus'
 import { validator } from '@nhtio/validation'
-import { resolveSpoolReader } from '@nhtio/adk/common'
 import { isInstanceOf, isError, isObject } from '@nhtio/adk/guards'
 import { E_YAML_PARSE_ERROR, E_YAML_PEER_MISSING } from './exceptions'
+import { dataOnlySnapshot, resolveSpoolReader } from '@nhtio/adk/common'
 import {
   Tool,
   ArtifactTool,
@@ -30,7 +30,6 @@ import {
   SpooledJsonArtifact,
   ReaderDescriptor,
 } from '@nhtio/adk/common'
-
 import {
   collectArtifactCompatibleIds,
   resolveArtifactById,
@@ -453,7 +452,10 @@ export class SpooledYamlArtifact extends SpooledArtifact {
    * @returns A snapshot consumed by {@link SpooledYamlArtifact.[DECODE_METHOD]}.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return { reader: this.readerDescriptor(), multiDocument: this.#options?.multiDocument }
+    return dataOnlySnapshot({
+      reader: this.readerDescriptor(),
+      multiDocument: this.#options?.multiDocument,
+    })
   }
 
   /**

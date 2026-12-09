@@ -1,9 +1,11 @@
 import { DateTime } from 'luxon'
 import { sha256 } from 'js-sha256'
 import { Registry } from './registry'
+import { dataOnlySnapshot } from './encodable'
 import { isInstanceOf, isError } from '../utils/guards'
 import { canonicalStringify } from '../utils/canonical_json'
 import { ENCODE_METHOD, DECODE_METHOD } from '../utils/encoder_symbols'
+import { resolveTool, UnboundToolError } from '../contracts/tool_resolvers'
 import { validator, encode as encodeSchema, decode as decodeSchema } from '@nhtio/validation'
 import { artifactConstructorResolverSchema } from '../contracts/spooled_artifact_constructor'
 import { validateOrThrow, asyncValidateOrThrow, ValidationException } from '../utils/validation'
@@ -447,45 +449,45 @@ export class Tool<A extends SpooledArtifact = SpooledArtifact> {
    * - **Plain config** (`name`, `description`, `meta`, flags) — emitted verbatim.
    * - **`inputSchema`** — delegated to `@nhtio/validation`'s `encode()`, which captures the full schema
    *   description plus its library version into a compact string; decode rebuilds the live `Schema`.
-   * - **`handler` / `artifactConstructor`** — emitted as **functions**. The encoder's `FunctionSerializer`
-   *   serialises them by **source text** (`fn.toString()`). This is the sharp edge: a handler that
-   *   closes over `ctx`, service clients, or config loses those bindings on decode — only the source
-   *   survives, and the captured variables read back as `undefined`. A `.bind()`-ed or native handler
-   *   cannot be serialised at all and the encoder throws. Tools are rarely serialised in practice; when
-   *   they are, write handlers that reconstruct their dependencies inside the body rather than closing
-   *   over them.
+   * - **Live bindings** are resolved by name on decode and are never serialized.
    *
    * @returns A {@link RawTool}-shaped snapshot (with `inputSchema` as an encoded string).
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return {
+    return dataOnlySnapshot({
       name: this.#name,
       description: this.#description,
       inputSchema: encodeSchema(this.#inputSchema),
-      handler: this.#handler,
-      artifactConstructor: this.#artifactConstructor,
       meta: this.#meta.all(),
       ephemeral: this.#ephemeral,
       trusted: this.#trusted,
       onCollision: this.#onCollision,
-    }
+    })
   }
 
   /**
    * Reconstruct a {@link Tool} from a {@link Tool.[ENCODE_METHOD]} snapshot.
    *
    * @remarks
-   * Rebuilds the live `Schema` via `@nhtio/validation`'s `decode()`, then re-validates through the
-   * constructor. The rehydrated `handler` carries only its source text — see
-   * {@link Tool.[ENCODE_METHOD]} for the closure caveat.
+   * Resolves a live tool by name, or restores its metadata with an unbound handler.
    *
    * @param data - The snapshot produced by {@link Tool.[ENCODE_METHOD]}.
    * @returns A fully-validated {@link Tool}.
    */
   static [DECODE_METHOD](data: AdkEncodableSnapshot): Tool {
     const snapshot = data as Omit<RawTool, 'inputSchema'> & { inputSchema: string }
+    const resolved = resolveTool(snapshot.name)
+    if (resolved) {
+      if (resolved.name !== snapshot.name)
+        throw new TypeError(`Resolver for ${snapshot.name} must return a tool with the same name`)
+      return resolved
+    }
     return new Tool({
       ...snapshot,
+      handler: () => {
+        throw new UnboundToolError(snapshot.name)
+      },
+      artifactConstructor: undefined,
       inputSchema: decodeSchema(snapshot.inputSchema),
     })
   }

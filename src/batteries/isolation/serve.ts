@@ -1,18 +1,3 @@
-/**
- * Guest-side server — runs a caller's {@link IsolatedImplementation} against a {@link PortLike},
- * dispatching inbound `call`/`stream:start`/`stream:cancel`/`abort`/`shutdown` envelopes via a
- * {@link GuestEndpoint} and encoding results/deltas/errors back across the wire via the tiered codec.
- *
- * @remarks
- * `serveIsolatedOverPort` is the environment-neutral primitive: it takes an already-constructed
- * {@link PortLike}, so it works identically whether that port wraps a Web Worker's global scope, a
- * node `process`, or (as in the shared protocol's unit specs) a linked in-memory fake port. `serveIsolated` is the
- * convenience wrapper the browser and Node guest entry points call directly: it duck-detects the environment
- * (`globalThis.self.postMessage` → Worker; `globalThis.process?.send` → child_process) and builds the
- * matching `PortLike` itself — WITHOUT importing any `node:*` module (a plain `globalThis.process` duck
- * check, never `import 'node:...'`), keeping this module loadable in every environment.
- */
-
 import { GuestEndpoint } from './protocol'
 import { E_ISOLATION_UNSUPPORTED_ENV } from './exceptions'
 import { validateServeIsolatedOptions } from './validation'
@@ -23,12 +8,16 @@ import {
 } from './observability'
 import {
   decodeArgument,
+  decodeCallbackArgument,
+  decodeSyncCallbackResult,
+  encodeSyncCallbackArgument,
   encodeArgument,
   isEncoderAvailable,
   registerEncodableClasses,
   toWireError,
 } from './codec'
 import type { WireValue } from './protocol'
+import type { IsolationDecodeLimits } from './codec'
 import type {
   CodecMode,
   IsolatedEmitter,
@@ -44,6 +33,8 @@ export interface ServeIsolatedOptions extends IsolationObservabilityHooks {
   /** Classes to register with `@nhtio/encoder`'s custom-encodable round-trip on this side (sugar over
    *  `registerClass`; lazy — only touches the encoder peer when this array is non-empty). */
   encodables?: ReadonlyArray<{ readonly name: string }>
+  /** Resource ceilings for decoding incoming values. */
+  decodeLimits?: IsolationDecodeLimits
 }
 
 /** The implementation factory `serveIsolated`/`serveIsolatedOverPort` calls once, up front, to obtain
@@ -130,8 +121,8 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
       if (!hasIsolationHook(resolved, dir === 'out' ? 'wire:out' : 'wire:in')) return
       emitReport(dir === 'out' ? 'wire:out' : 'wire:in', { kind: envelope.t })
     },
-    onCall: (id, methodName, args, signal) => {
-      void handleCall(id, methodName, args, signal)
+    onCall: (id, methodName, args, signal, syncCallback) => {
+      void handleCall(id, methodName, args, signal, syncCallback)
     },
     onStreamStart: (id, streamName, args, signal) => {
       void handleStreamStart(id, streamName, args, signal)
@@ -159,13 +150,68 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
     hostcall: (method, args, maxBytes) => endpoint.hostcall(method, args, maxBytes).promise,
   })
 
+  const decodeCallArgs = (
+    args: WireValue[],
+    mode: CodecMode | undefined,
+    label: string,
+    id: string,
+    isActive: () => boolean,
+    syncCallback?: { buffer: SharedArrayBuffer; timeoutMs: number }
+  ): Promise<unknown[]> =>
+    Promise.all(
+      args.map((arg, i) =>
+        decodeCallbackArgument(arg, mode, `${label} args[${i}]`, resolved.decodeLimits, (cbId) =>
+          syncCallback
+            ? (...values) => {
+                if (!isActive()) throw new Error('Isolation callback has been released')
+                const header = new Int32Array(syncCallback.buffer, 0, 2)
+                if (Atomics.load(header, 0) !== 0)
+                  throw new Error('Synchronous callback buffer is unavailable')
+                const wireArgs = values.map(encodeSyncCallbackArgument)
+                endpoint.callbackSync(id, cbId, wireArgs)
+                if (Atomics.wait(header, 0, 0, syncCallback.timeoutMs) === 'timed-out') {
+                  Atomics.compareExchange(header, 0, 0, 3)
+                  throw new Error('Synchronous isolation callback timed out')
+                }
+                const status = Atomics.load(header, 0)
+                const length = Atomics.load(header, 1)
+                if (length < 0 || length > syncCallback.buffer.byteLength - 8)
+                  throw new Error('Malformed synchronous callback response')
+                // Some browsers reject SharedArrayBuffer-backed views in TextDecoder.
+                const text = new TextDecoder().decode(
+                  new Uint8Array(syncCallback.buffer, 8, length).slice()
+                )
+                Atomics.store(header, 0, 0)
+                if (status === 2) throw new Error(text || 'Synchronous isolation callback failed')
+                if (status !== 1) throw new Error('Malformed synchronous callback response')
+                return decodeSyncCallbackResult(text, resolved.decodeLimits)
+              }
+            : async (...values) => {
+                if (!isActive()) throw new Error('Isolation callback has been released')
+                const wireArgs = await Promise.all(
+                  values.map((value) => encodeArgument(value, { label: 'callback argument' }))
+                )
+                if (!isActive()) throw new Error('Isolation callback has been released')
+                const wire = await endpoint.callback(id, cbId, wireArgs)
+                return decodeArgument(wire, undefined, 'callback result', resolved.decodeLimits)
+              }
+        )
+      )
+    )
+
   const handleCall = async (
     id: string,
     methodName: string,
     args: WireValue[],
-    signal: AbortSignal
+    signal: AbortSignal,
+    syncCallback?: { buffer: SharedArrayBuffer; timeoutMs: number }
   ): Promise<void> => {
     const descriptor = spec.methods[methodName]
+    let active = true
+    const release = (): void => {
+      active = false
+    }
+    signal.addEventListener('abort', release, { once: true })
     const start = Date.now()
     emitReport('call:start', { method: methodName, id })
     try {
@@ -173,8 +219,13 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
         throw new Error(`Unknown method "${methodName}" on isolated service "${spec.name}"`)
       }
       const mode = codecModeFor(descriptor.codec)
-      const decodedArgs = await Promise.all(
-        args.map((a, i) => decodeArgument(a, mode, `${methodName} args[${i}]`))
+      const decodedArgs = await decodeCallArgs(
+        args,
+        mode,
+        methodName,
+        id,
+        () => active,
+        syncCallback
       )
       const fn = (implementation as Record<string, (...a: unknown[]) => unknown>)[methodName]
       const callArgs = descriptor.signal
@@ -190,6 +241,7 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
             escalateReason: reason,
           }),
       })
+      release()
       endpoint.settleOk(id, wireResult)
       emitReport('call:settle', {
         method: methodName,
@@ -198,6 +250,7 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
         ok: true,
       })
     } catch (err) {
+      release()
       const wireError = await toWireError(err, encoderAvailable)
       endpoint.settleError(id, wireError)
       emitReport('call:settle', {
@@ -218,6 +271,11 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
   ): Promise<void> => {
     emitReport('stream:start', { streamName, id })
     const descriptor = spec.streams[streamName]
+    let active = true
+    const release = (): void => {
+      active = false
+    }
+    signal.addEventListener('abort', release, { once: true })
     let deltaCount = 0
     const startedAt = Date.now()
     let firstDeltaMs: number | undefined
@@ -226,9 +284,7 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
         throw new Error(`Unknown stream "${streamName}" on isolated service "${spec.name}"`)
       }
       const mode = codecModeFor(descriptor.codec)
-      const decodedArgs = await Promise.all(
-        args.map((a, i) => decodeArgument(a, mode, `${streamName} args[${i}]`))
-      )
+      const decodedArgs = await decodeCallArgs(args, mode, streamName, id, () => active)
       const fn = (implementation as Record<string, (...a: unknown[]) => unknown>)[streamName]
       const handle: StreamHandle = { signal }
       const source = (await fn(...decodedArgs, handle)) as
@@ -251,10 +307,12 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
         })
         endpoint.pushDelta(id, wireDelta)
       }
+      release()
       openStreams.delete(id)
       endpoint.endStream(id)
       emitReport('stream:end', { streamName, id, deltaCount, firstDeltaMs })
     } catch (err) {
+      release()
       openStreams.delete(id)
       const wireError = await toWireError(err, encoderAvailable)
       endpoint.errorStream(id, wireError)

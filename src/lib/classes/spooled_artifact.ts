@@ -2,6 +2,7 @@ import { validator } from '@nhtio/validation'
 import { isInstanceOf } from '../utils/guards'
 import { ArtifactTool } from './artifact_tool'
 import { ToolRegistry } from './tool_registry'
+import { dataOnlySnapshot } from './encodable'
 import { Tokenizable, TokenEncoding } from './tokenizable'
 import { implementsSpoolReader } from '../contracts/spool_reader'
 import { resolveSpoolReader } from '../contracts/reader_resolvers'
@@ -359,7 +360,7 @@ export class SpooledArtifact {
    * @returns A snapshot consumed by {@link SpooledArtifact.[DECODE_METHOD]}.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
-    return { reader: this.readerDescriptor() }
+    return dataOnlySnapshot({ reader: this.readerDescriptor() })
   }
 
   /**

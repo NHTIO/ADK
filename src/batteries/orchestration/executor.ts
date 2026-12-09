@@ -171,6 +171,10 @@ export async function executePlan(
   const ops = await store.readOps(planId)
   const { view: plan } = foldOps(planId, ops)
 
+  for (const node of plan.nodes) {
+    if (node.kind === 'reason') decodeOutputSchema(node.definition.outputSchema)
+  }
+
   const entries = entryNodes(plan)
   const entryNode = entries[0]
   if (!entryNode) throw new Error(`plan "${planId}" has no entry node`)
@@ -599,7 +603,7 @@ interface CallDef {
 }
 interface ReasonDef {
   prompt: ({ text: string } | NodeRef)[]
-  outputSchema: string
+  outputSchema: unknown
   maxAttempts: number
 }
 interface TransformDef {

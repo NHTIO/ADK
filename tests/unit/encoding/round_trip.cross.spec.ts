@@ -14,7 +14,11 @@ import { SpooledArtifact } from '../../../src/lib/classes/spooled_artifact'
 import { InMemorySpoolReader } from '../../../src/batteries/storage/in_memory'
 import { inMemoryMediaReader, fromWebFile } from '../../../src/lib/helpers/media_readers'
 import { E_READER_NOT_DESCRIBABLE, E_NO_READER_RESOLVER } from '../../../src/lib/exceptions/runtime'
-import { registerAdkEncodables, registerSpoolReaderResolver } from '../../../src/batteries/encoding'
+import {
+  decodeAdk,
+  registerAdkEncodables,
+  registerSpoolReaderResolver,
+} from '../../../src/batteries/encoding'
 
 // The battery wires the decoder (registerClass) + the binding-free reader resolvers. Without this,
 // decode() throws on every primitive — so it gates the whole suite.
@@ -31,8 +35,61 @@ describe('encoding round-trip — Tier A value objects', () => {
     expect(decoded.toString()).toBe('hello tokens')
   })
 
+  it('skips dynamic evaluators by default and restores them only with explicit opt-in', () => {
+    const key = '__adkEvaluatorCanary'
+    const globals = globalThis as unknown as Record<string, unknown>
+    const evaluator = () => {
+      ;(globalThis as unknown as Record<string, unknown>).__adkEvaluatorCanary = true
+      return 'dynamic value'
+    }
+    try {
+      const wire = encode(new Tokenizable(evaluator) as never)
+      const safe = decodeAdk(wire) as unknown as Tokenizable
+      // The encoder's skip policy substitutes an inert function rather than restoring the source.
+      expect(() => safe.toString()).toThrow()
+      expect(globals[key]).toBeUndefined()
+      const restored = decodeAdk(wire, {
+        allowFunctions: true,
+      }) as unknown as Tokenizable
+      expect(restored.dynamic).toBe(true)
+      expect(globals[key]).toBeUndefined()
+      expect(restored.toString()).toBe('dynamic value')
+      expect(globals[key]).toBe(true)
+    } finally {
+      delete globals[key]
+    }
+  })
+
+  it('restores a Retrievable artifact constructor with explicit opt-in', () => {
+    const globals = globalThis as unknown as Record<string, unknown>
+    globals.__adkArtifactConstructor = SpooledArtifact
+    try {
+      const value = new Retrievable({
+        id: 'artifact-resolver',
+        content: 'content',
+        trustTier: 'third-party-public',
+        source: 'test',
+        createdAt: '2024-01-01T00:00:00.000Z',
+        updatedAt: '2024-01-01T00:00:00.000Z',
+        artifactConstructor: () =>
+          (globalThis as unknown as Record<string, typeof SpooledArtifact>)
+            .__adkArtifactConstructor!,
+      })
+      const restored = decodeAdk(encode(value as never), {
+        allowFunctions: true,
+      }) as unknown as Retrievable
+      expect(restored.artifactConstructor!()).toBe(SpooledArtifact)
+    } finally {
+      delete globals.__adkArtifactConstructor
+    }
+  })
+
   it('Registry round-trips its store, including a bigint leaf', () => {
-    const r = new Registry({ a: 1, nested: { b: 'two' }, big: 123456789012345678901234567890n })
+    const r = new Registry({
+      a: 1,
+      nested: { b: 'two' },
+      big: 123456789012345678901234567890n,
+    })
     const decoded = roundTrip(r)
     expect(Registry.isRegistry(decoded)).toBe(true)
     expect(decoded.get('nested.b')).toBe('two')
@@ -145,7 +202,12 @@ describe('encoding round-trip — Tier A value objects', () => {
         id: 'th-empty',
         content: '',
         identity: 'assistant',
-        payload: { variant: 'thinking', thinking: '', signature: 'sig-1', prefixFingerprint: 'fp' },
+        payload: {
+          variant: 'thinking',
+          thinking: '',
+          signature: 'sig-1',
+          prefixFingerprint: 'fp',
+        },
         replayCompatibility: 'anthropic-messages-thinking-v1',
         createdAt: '2024-01-01T00:00:00.000Z',
         updatedAt: '2024-01-01T00:00:00.000Z',
@@ -328,7 +390,10 @@ describe('encoding round-trip — durable reader with a consumer-registered reso
       byteLength: () => 0,
       lineCount: () => 0,
       readAll: () => 'durable body',
-      describe: () => ({ tag: 'spool:test-durable', locator: { key: 'key-1' } }),
+      describe: () => ({
+        tag: 'spool:test-durable',
+        locator: { key: 'key-1' },
+      }),
     }
     const decoded = roundTrip(new SpooledArtifact(durableReader))
     expect(SpooledArtifact.isSpooledArtifact(decoded)).toBe(true)

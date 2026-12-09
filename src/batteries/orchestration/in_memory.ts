@@ -201,12 +201,14 @@ export class InMemoryPlanStore implements PlanStore {
         actual: { state: record.state, revision: record.ops.length },
       }
     }
-    record.ops.push(...ops)
+    const nextOps = [...record.ops, ...ops]
+    const digest = foldOps(planId, nextOps, record.provenance).view.digest
+    record.ops = nextOps
     record.updatedAt = new Date().toISOString()
     return {
       ok: true,
       revision: record.ops.length,
-      digest: foldOps(planId, record.ops, record.provenance).view.digest,
+      digest,
     }
   }
 

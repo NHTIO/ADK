@@ -39,6 +39,11 @@ describe('isolateFunction()', () => {
     await expect(handle.invoke(2, 3)).resolves.toBe(5)
   })
 
+  it('rejects nested escalated arguments rather than passing encoded strings', async () => {
+    const handle = track(isolateFunction((arg: unknown) => arg, { allowSourceRehydration: true }))
+    await expect(handle.invoke({ nested: new Error('nested') })).rejects.toThrow('cannot cross')
+  })
+
   it('supports an async function', async () => {
     const handle = track(
       isolateFunction(

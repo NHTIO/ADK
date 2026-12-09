@@ -91,7 +91,7 @@ describe('taint propagates from external input and only declassification clears 
       kind: 'reason',
       definition: {
         prompt: [{ text: 'Summarise:' }, new NodeRef('entry', 'first', 'topic')],
-        outputSchema: '',
+        outputSchema: { type: 'object', fields: {} },
         maxAttempts: 1,
       },
     } as PlanNode
