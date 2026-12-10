@@ -405,7 +405,7 @@
     "meilisearch": "^0.63.0",
     "mermaid": "^11.17.2",
     "minisearch": "^7.2.0",
-    "monaco-editor": "0.57.0",
+    "monaco-editor": "0.55.1",
     "mongodb": "^7.10.0",
     "neo4j-driver": "^6.3.2",
     "nodemon": "^3.1.14",
