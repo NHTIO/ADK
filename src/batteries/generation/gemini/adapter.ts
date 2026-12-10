@@ -42,11 +42,21 @@ import type {
 /** Default request base URL — probe-confirmed `generateContent` surface. */
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta'
 
-/** Derives a filename extension from a MIME type (e.g. `'image/jpeg'` → `'jpg'`). */
+/**
+ * Derives a filename extension from a MIME type (e.g. `'image/jpeg'` → `'jpg'`).
+ *
+ * @param mimeType - MIME type of the generated image.
+ * @returns The filename extension, defaulting to `png` when absent.
+ */
 const extensionFromMimeType = (mimeType: string): string =>
   mimeType.toLowerCase().split(';')[0].trim().split('/')[1]?.replace('jpeg', 'jpg') ?? 'png'
 
-/** Reads the `inlineData`/`inline_data` payload off a response part, tolerating both casings. */
+/**
+ * Reads the `inlineData`/`inline_data` payload off a response part, tolerating both casings.
+ *
+ * @param part - Response part to inspect for inline data.
+ * @returns The inline payload, or undefined when the part has none.
+ */
 const inlineDataOf = (
   part: GeminiResponsePart
 ): { mimeType?: string; data: string } | undefined => {
@@ -72,12 +82,16 @@ export class GeminiGenerationAdapter {
    * Whether this battery can run in the current environment. For the HTTP-backed Gemini battery
    * this is always `true` (a `fetch` is always resolvable); present for surface-parity with
    * WebGPU-gated batteries.
+   *
+   * @returns Always true for this HTTP-backed adapter.
    */
   public static isAvailable(): boolean {
     return true
   }
 
   /**
+   * Creates a Gemini generation adapter with validated options.
+   *
    * @param options - Constructor options. Validated eagerly.
    * @throws {@link @nhtio/adk/batteries/generation/gemini/exceptions!E_INVALID_GEMINI_GENERATION_OPTIONS} when `options` does not satisfy
    *   {@link @nhtio/adk/batteries/generation/gemini/validation!geminiGenerationOptionsSchema} (e.g. missing `model`).
@@ -86,7 +100,11 @@ export class GeminiGenerationAdapter {
     this.#options = validateOptions(options)
   }
 
-  /** See {@link GeminiGenerationAdapter.isAvailable}. Instance alias for surface-parity. */
+  /**
+   * See {@link GeminiGenerationAdapter.isAvailable}. Instance alias for surface-parity.
+   *
+   * @returns Whether the adapter can run in this environment.
+   */
   isAvailable(): boolean {
     return GeminiGenerationAdapter.isAvailable()
   }

@@ -133,12 +133,16 @@ export class TransformersJsGenerationAdapter {
   /**
    * Whether this battery is available. transformers.js is environment-neutral (Node + browser), so
    * this is `true` whenever the runtime can import the peer — there is no WebGPU requirement.
+   *
+   * @returns Always true; no WebGPU availability check is required.
    */
   public static isAvailable(): boolean {
     return true
   }
 
   /**
+   * Creates a transformers.js generation adapter with validated options.
+   *
    * @param options - Constructor options. Validated eagerly.
    * @throws {@link @nhtio/adk/batteries!E_INVALID_TRANSFORMERS_JS_GENERATION_OPTIONS} when invalid.
    */
@@ -148,7 +152,11 @@ export class TransformersJsGenerationAdapter {
     this.#processor = this.#options.processor
   }
 
-  /** Instance availability probe (honours an injected `isAvailable`). */
+  /**
+   * Instance availability probe (honours an injected `isAvailable`).
+   *
+   * @returns Whether the configured availability probe permits generation.
+   */
   isAvailable(): boolean {
     return (this.#options.isAvailable ?? TransformersJsGenerationAdapter.isAvailable)()
   }
@@ -320,6 +328,9 @@ export class TransformersJsGenerationAdapter {
    * Unsupported. Janus's only generation entry point (`generate_images`) is text-conditioned; there is
    * no image-conditioned edit/inpaint surface in the installed `@huggingface/transformers` API.
    *
+   * @param _image - Source image, unused because editing is unsupported.
+   * @param _prompt - Requested edit, unused because editing is unsupported.
+   * @param _opts - Edit options, unused because editing is unsupported.
    * @throws {@link @nhtio/adk/batteries!E_TRANSFORMERS_JS_GENERATION_UNSUPPORTED_OPERATION} always.
    */
   async edit(

@@ -40,6 +40,7 @@ import type { AnthropicMessagesErrorStatusResolver } from './types'
  *
  * @param err - The thrown value (already known to be an `Error`).
  * @param name - The SDK error class name to match in the prototype chain.
+ * @returns Whether the named constructor appears in the error's prototype chain.
  */
 const isSdkError = (err: Error, name: string): boolean => {
   for (
@@ -59,6 +60,9 @@ const isSdkError = (err: Error, name: string): boolean => {
  * `APIError` declares `status` and `headers` on every instance, so this is the final structural
  * confirmation that the value came from the SDK rather than something that merely has an `APIError`
  * ancestor name in its chain.
+ *
+ * @param err - Object to inspect for SDK error fields.
+ * @returns Whether the object exposes status, headers, and error fields.
  */
 const isApiErrorShape = (
   err: object
@@ -108,6 +112,9 @@ export type AnthropicErrorClassification =
  *
  * @param resolver - The consumer hook, or `undefined` when none was configured.
  * @param input - The error, its body text, and the SDK-reported status.
+ * @param input.error - Original SDK error.
+ * @param input.bodyText - Text extracted from the error body.
+ * @param input.sdkStatus - Status reported by the SDK, or zero when unavailable.
  * @param warn - Optional sink for a one-line diagnostic when the resolver misbehaves.
  * @returns The resolved status, or `undefined` to leave the SDK status in force.
  */
@@ -186,6 +193,8 @@ const applyStatusResolver = (
  * @param err - The thrown value.
  * @param retriableStatuses - Status codes configured as retriable.
  * @param opts - Optional status resolver and warning sink.
+ * @param opts.resolveErrorStatus - Consumer hook for recovering the HTTP status.
+ * @param opts.warn - Sink for diagnostics from a misbehaving resolver.
  * @returns The classification.
  */
 export const translateAnthropicError = (

@@ -109,6 +109,8 @@ const KNOWN_ENCODABLE_NAMES: ReadonlySet<string> = new Set([
  * encoder-owned value (`Date`, `RegExp`, `Map`, `Set`, typed arrays, `ArrayBuffer`, `DataView`,
  * bigint, luxon values, `NodeRef`/`ParamRef` instances) has a non-plain prototype, so this is
  * exactly the set whose keys we are allowed to walk as a record.
+ * @param v - Value to inspect.
+ * @returns Whether the value is a plain object.
  */
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   if (v === null || typeof v !== 'object') return false
@@ -120,6 +122,9 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
  * Read a field off a definition defensively. A folded definition is well-typed but may still be
  * invalid at runtime (a required field unset), so every required-field check reads through this
  * rather than trusting the type.
+ * @param def - Candidate definition to inspect.
+ * @param key - Field name to read.
+ * @returns Field value, or undefined when absent.
  */
 const readField = (def: unknown, key: string): unknown =>
   isObject(def) ? (def as Record<string, unknown>)[key] : undefined
@@ -128,6 +133,8 @@ const readField = (def: unknown, key: string): unknown =>
  * True when `value` is an instance of a class the encoder round-trips losslessly. Used to tell a
  * legitimate encodable value (a `Date`, a `Map`, a `NodeRef`) apart from an unregistered custom
  * class, which the encoder cannot hydrate.
+ * @param v - Value to inspect.
+ * @returns Whether its constructor is known to the encoder.
  */
 const isKnownEncodable = (v: unknown): boolean => {
   if (v === null || typeof v !== 'object') return false
@@ -143,6 +150,9 @@ const isKnownEncodable = (v: unknown): boolean => {
  * forever (a self-referencing record, array, `Map`, or `Set`). The set is persistent rather than
  * path-scoped: revisiting an already-visited value cannot surface a `NodeRef` that the first visit
  * missed, so we only need to stop re-descending, not to distinguish sibling re-references.
+ * @param value - Staged value to traverse.
+ * @param out - Collection receiving node references.
+ * @param seen - Objects already visited.
  */
 const collectRefs = (value: unknown, out: NodeRefType[], seen: Set<object>): void => {
   if (NodeRef.isNodeRef(value)) {
@@ -176,6 +186,8 @@ const collectRefs = (value: unknown, out: NodeRefType[], seen: Set<object>): voi
  * The data references a node consumes to produce its output. `call` reads its `args`, `reason`
  * reads its `prompt`, `transform` reads its `source`. `branch`/`select` route rather than produce
  * data, so they contribute nothing here.
+ * @param node - Plan node to inspect.
+ * @returns References consumed by the node.
  */
 const dataRefs = (node: PlanNode): NodeRefType[] => {
   const out: NodeRefType[] = []
@@ -190,6 +202,8 @@ const dataRefs = (node: PlanNode): NodeRefType[] => {
  * an encoded `Schema` rather than `DeclaredField[]`, so their fields are not statically
  * enumerable here and the check is skipped for them. A `join`'s output is provenance
  * (`via`/`from`/`branch`), which is a graph constant.
+ * @param node - Plan node to inspect.
+ * @returns Statically declared output paths.
  */
 const declaredFieldPaths = (node: PlanNode): string[] => {
   if (node.kind === 'entry') return node.definition.input.map((f) => f.path)
@@ -203,6 +217,9 @@ const declaredFieldPaths = (node: PlanNode): string[] => {
  * True when a reference path is a prefix of (or equal to) a declared field path. A reference may
  * read a sub-path of a declared field (`result.items` from a declared `result`), so the check is
  * prefix-based in both directions.
+ * @param paths - Declared output paths.
+ * @param path - Reference path to check.
+ * @returns Whether a declared path overlaps the reference.
  */
 const pathIsDeclared = (paths: readonly string[], path: string): boolean =>
   paths.some((p) => p === path || p.startsWith(path + '.') || path.startsWith(p + '.'))
@@ -211,6 +228,9 @@ const pathIsDeclared = (paths: readonly string[], path: string): boolean =>
  * An independent reachability derivation, written from scratch rather than delegating to
  * `reachableFrom`. Used by the unreachable-`call` check, which is deliberately implemented twice
  * in independent derivations — see that check for why this is not dead code.
+ * @param view - Plan graph to traverse.
+ * @param startId - Starting node identifier.
+ * @returns Identifiers reachable from the start.
  */
 const manualReachable = (view: RawPlanView, startId: NodeId): Set<NodeId> => {
   const byFrom = new Map<NodeId, PlanEdge[]>()
@@ -272,7 +292,11 @@ interface TaintedNode {
 const computeTainted = (view: RawPlanView, entryId: NodeId): Map<NodeId, TaintedNode> => {
   const tainted = new Map<NodeId, TaintedNode>([[entryId, { fields: 'all' }]])
 
-  /** Does this reference read a field that is currently tainted? */
+  /**
+   * Does this reference read a field that is currently tainted?
+   * @param ref - Reference to inspect against current taint.
+   * @returns Whether the referenced output is tainted.
+   */
   const readsTainted = (ref: NodeRefType): boolean => {
     const source = tainted.get(ref.node)
     if (!source) return false
@@ -329,6 +353,10 @@ const computeTainted = (view: RawPlanView, entryId: NodeId): Map<NodeId, Tainted
  * unregistered custom class is inside no subset the encoder can hydrate, and a record/array/`Map`/
  * `Set` can be cyclic even though it is well-typed. The walk uses a path-scoped seen-set, so a
  * value referenced twice in sibling branches is fine while a value that reaches itself is refused.
+ * @param value - Staged value to inspect.
+ * @param seen - Objects on the current traversal path.
+ * @param nodeId - Node responsible for the staged value.
+ * @param issues - Collection receiving validation issues.
  */
 const checkEncodable = (
   value: unknown,
@@ -394,6 +422,10 @@ const checkEncodable = (
  * Walk a staged value and refuse any string equal to the scaffold placeholder. A seen-set guards
  * against a cyclic value looping this walk (the cycle itself is reported by the encodability
  * check).
+ * @param value - Staged value to inspect.
+ * @param seen - Objects already visited.
+ * @param nodeId - Node responsible for the staged value.
+ * @param issues - Collection receiving validation issues.
  */
 const checkScaffold = (
   value: unknown,

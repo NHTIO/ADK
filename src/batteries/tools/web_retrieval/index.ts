@@ -81,13 +81,22 @@ export interface ArtifactRecommendations {
 
 const nowIso = (): string => new Date().toISOString()
 
-/** A stable, unguessable id derived from a source string (URL) plus an optional prefix. */
+/**
+ * A stable, unguessable id derived from a source string (URL) plus an optional prefix.
+ * @param prefix - Optional namespace separating ids from different converters.
+ * @param source - Source URL or fallback identity to hash.
+ * @returns Prefix and SHA-256 digest, or the digest alone.
+ */
 const stableId = (prefix: string | undefined, source: string): string => {
   const h = sha256(source)
   return prefix ? `${prefix}:${h}` : h
 }
 
-/** Clamp a possibly-unbounded score into `[0, 1]`; drop non-finite. */
+/**
+ * Clamp a possibly-unbounded score into `[0, 1]`; drop non-finite.
+ * @param score - Candidate relevance score from a search result.
+ * @returns Finite score clamped to the supported range, or undefined.
+ */
 const clampScore = (score: unknown): number | undefined => {
   if (typeof score !== 'number' || !Number.isFinite(score)) return undefined
   if (score < 0) return 0
@@ -99,6 +108,11 @@ const clampScore = (score: unknown): number | undefined => {
  * Resolve content to either an inline string or a caller-provided {@link SpooledArtifact}. When a
  * `spool` hook is supplied it is offered the recommended resolver; whatever it returns (artifact or
  * `undefined`→inline) is used.
+ * @param id - Stable record id passed to the spooling hook.
+ * @param text - Content that remains inline if the hook declines it.
+ * @param opts - Converter options containing the optional spool hook.
+ * @param recommended - Caller-provided artifact resolver recommended for this content type.
+ * @returns Artifact supplied by the hook, or the original inline text.
  */
 const resolveContent = (
   id: string,
@@ -315,6 +329,8 @@ export interface RetrievableStoreCtx {
 /**
  * Resolve a {@link Resolver} of the `Retrievable` constructor (sync / async / `{ default }`).
  *
+ * @param resolver - Constructor or resolver that yields the Retrievable class.
+ * @returns Resolved constructor for creating records.
  * @remarks
  * Both a bare class and a resolver are `typeof 'function'`, and we hold `Retrievable` only as an
  * `import type` (no runtime value to duck-type against). We disambiguate by behaviour: invoking a
@@ -354,6 +370,7 @@ const resolveRetrievableCtor = async (
  * @param ctx - Anything with a `storeRetrievable` method (a `DispatchContext`, or a stub).
  * @param raws - The plain records from the converters.
  * @param deps - `{ retrievable }`: the `Retrievable` constructor or a resolver of it.
+ * @param deps.retrievable - Constructor resolver used to instantiate raw records.
  * @returns The constructed `Retrievable` instances, in input order.
  */
 export const storeRetrievables = async (

@@ -65,6 +65,9 @@ export interface Oracle23aiVectorStoreOptions extends BaseVectorStoreOptions {
   }
 }
 
+/**
+ * Vector store backed by Oracle 23ai tables, with similarity scores recomputed locally.
+ */
 export class Oracle23aiVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -90,7 +93,10 @@ export class Oracle23aiVectorStore extends BaseVectorStore {
     return prefix + collection
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

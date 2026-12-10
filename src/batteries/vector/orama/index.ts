@@ -19,6 +19,9 @@ interface StoredRow {
 
 export interface OramaVectorStoreOptions extends BaseVectorStoreOptions {}
 
+/**
+ * In-process Orama vector store with in-memory collections and metadata filtering.
+ */
 export class OramaVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -34,7 +37,10 @@ export class OramaVectorStore extends BaseVectorStore {
   #orama: any | null = null
   #dbs = new Map<string, any>()
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return true
   }

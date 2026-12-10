@@ -22,6 +22,8 @@ export class Registry {
   #store: Record<string, unknown>
 
   /**
+   * Creates a registry from an optional initial snapshot.
+   *
    * @param initial - Optional plain object to seed the registry. Deep-cloned on construction.
    * @throws {@link @nhtio/adk!E_INVALID_INITIAL_REGISTRY_VALUE} when `initial` is defined but not a plain object.
    */
@@ -51,7 +53,7 @@ export class Registry {
    * @remarks
    * The returned value is a deep clone — mutating it will not affect the stored state.
    *
-   * @typeParam T - Expected type of the value at `key`.
+   * @template T - Expected type of the value at `key`.
    * @param key - Dot-delimited path into the store (e.g. `"user.name"`).
    * @param defaultValue - Fallback returned when the path resolves to `undefined`.
    * @returns A deep clone of the stored value cast to `T`, or `defaultValue` when the path is absent.

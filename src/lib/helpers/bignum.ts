@@ -38,18 +38,36 @@ export const DEFAULT_PRECISION = 8
 
 const math = create(all, { number: 'BigNumber', precision: WORKING_PRECISION })
 
-/** Coerce a JS number to a {@link BigNumber}. Non-finite inputs are a caller bug (schemas reject them). */
+/**
+ * Coerce a JS number to a {@link BigNumber}. Non-finite inputs are a caller bug (schemas reject them).
+ * @param n Finite number to convert.
+ * @returns Its arbitrary-precision representation.
+ */
 export const toBig = (n: number): BigNumber => math.bignumber(n)
 
-/** Exact sum of a numeric array as a {@link BigNumber} (no float64 overflow/precision loss). */
+/**
+ * Exact sum of a numeric array as a {@link BigNumber} (no float64 overflow/precision loss).
+ * @param nums Finite numbers to sum.
+ * @returns The sum at working precision.
+ */
 export const bigSum = (nums: number[]): BigNumber =>
   nums.reduce<BigNumber>((acc, n) => math.add(acc, math.bignumber(n)), math.bignumber(0))
 
-/** Exact arithmetic mean as a {@link BigNumber}. Caller guarantees `nums.length > 0`. */
+/**
+ * Exact arithmetic mean as a {@link BigNumber}. Caller guarantees `nums.length > 0`.
+ * @param nums Non-empty array of finite numbers.
+ * @returns The mean at working precision.
+ */
 export const bigMean = (nums: number[]): BigNumber =>
   math.divide(bigSum(nums), nums.length) as BigNumber
 
-/** `value * fromFactor / toFactor` computed without intermediate float64 over/underflow. */
+/**
+ * `value * fromFactor / toFactor` computed without intermediate float64 over/underflow.
+ * @param value Value to convert.
+ * @param fromFactor Scale factor of the source unit.
+ * @param toFactor Scale factor of the destination unit.
+ * @returns The scaled value at working precision.
+ */
 export const bigScale = (value: number, fromFactor: number, toFactor: number): BigNumber =>
   math.divide(
     math.multiply(math.bignumber(value), math.bignumber(fromFactor)),
@@ -68,6 +86,9 @@ export const bigScale = (value: number, fromFactor: number, toFactor: number): B
  *   zeros — avoiding the `toPrecision` artifact that mangled safe values, while still giving the
  *   caller control over how many digits they want (raise `precision` for more).
  * - Exact zero renders as `'0'`. (Genuinely tiny values like `2.54e-5` are preserved, NOT snapped.)
+ * @param value Number to format.
+ * @param precision Requested significant digits for non-integers, clamped to 1–64.
+ * @returns The formatted decimal representation.
  */
 export const formatBig = (
   value: BigNumber | number,
@@ -88,5 +109,9 @@ export const formatBig = (
   return math.format(b, { precision: p })
 }
 
-/** Convert a {@link BigNumber} back to a JS number (for cases that must hand off a float64). */
+/**
+ * Convert a {@link BigNumber} back to a JS number (for cases that must hand off a float64).
+ * @param b Arbitrary-precision value to convert.
+ * @returns Its JavaScript number representation.
+ */
 export const bigToNumber = (b: BigNumber): number => math.number(b)

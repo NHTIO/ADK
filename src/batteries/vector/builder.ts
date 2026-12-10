@@ -85,7 +85,11 @@ class FilterBuilder {
   protected andConditions: VectorFilter[] = []
   protected orBranches: VectorFilter[][] = []
 
-  /** Build a nested group by running `cb` against a fresh {@link FilterBuilder}. */
+  /**
+   * Build a nested group by running `cb` against a fresh {@link FilterBuilder}.
+   * @param cb - Callback that adds conditions to the nested group.
+   * @returns The grouped filter, or undefined if no conditions were added.
+   */
   protected runGroup(cb: FilterCallback): VectorFilter | undefined {
     const fb = new FilterBuilder()
     cb(fb)
@@ -137,6 +141,7 @@ class FilterBuilder {
    * Open a new OR branch holding a single filter. The accumulated AND-list is contributed as the
    * first OR-group by {@link buildFilter}, so each branch carries only its own condition(s) — that
    * is what makes `where(A).where(B).orWhere(C)` resolve to `(A AND B) OR C`.
+   * @param filter - Filter condition applied to the query.
    */
   #pushOrBranch(filter: VectorFilter): void {
     this.orBranches.push([filter])
@@ -192,22 +197,40 @@ class FilterBuilder {
     return this.orWhere(field, 'ne', value)
   }
 
-  /** AND the condition that `field`'s value is one of `values`. */
+  /**
+   * AND the condition that `field`'s value is one of `values`.
+   * @param field - Metadata field used in the filter.
+   * @param values - Candidate values to match against the metadata field.
+   * @returns This builder for chaining.
+   */
   whereIn(field: string, values: unknown[]): this {
     return this.where(field, 'in', values as FilterCondition['value'])
   }
 
-  /** AND the condition that `field`'s value is none of `values`. */
+  /**
+   * AND the condition that `field`'s value is none of `values`.
+   * @param field - Metadata field used in the filter.
+   * @param values - Candidate values to match against the metadata field.
+   * @returns This builder for chaining.
+   */
   whereNotIn(field: string, values: unknown[]): this {
     return this.where(field, 'nin', values as FilterCondition['value'])
   }
 
-  /** AND the condition that `field` is absent (does not exist). */
+  /**
+   * AND the condition that `field` is absent (does not exist).
+   * @param field - Metadata field used in the filter.
+   * @returns This builder for chaining.
+   */
   whereNull(field: string): this {
     return this.where(field, 'exists', false as FilterCondition['value'])
   }
 
-  /** AND the condition that `field` is present (exists). */
+  /**
+   * AND the condition that `field` is present (exists).
+   * @param field - Metadata field used in the filter.
+   * @returns This builder for chaining.
+   */
   whereExists(field: string): this {
     return this.where(field, 'exists', true as FilterCondition['value'])
   }
@@ -272,6 +295,7 @@ class FilterBuilder {
   }
 }
 
+/** Builds and executes vector search, upsert, and delete plans for a collection. */
 class VectorQueryBuilder extends FilterBuilder implements PromiseLike<VectorMatch[]> {
   #sink: PlanSink
   #collection: string
@@ -293,6 +317,8 @@ class VectorQueryBuilder extends FilterBuilder implements PromiseLike<VectorMatc
    * Search by nearest neighbours to a client-supplied query `vector`. Mutually exclusive with the
    * other `near*` clauses.
    *
+   * @param vector - Query vector used to find nearest records.
+   * @returns This builder for chaining.
    * @throws {@link @nhtio/adk/batteries!E_VECTOR_STORE_QUERY_CONFLICT} when a `near*` clause is already set.
    */
   nearVector(vector: number[]): this {
@@ -307,6 +333,8 @@ class VectorQueryBuilder extends FilterBuilder implements PromiseLike<VectorMatc
    * Search by nearest neighbours to `text`, embedded server-side by the backend. Mutually exclusive
    * with the other `near*` clauses.
    *
+   * @param text - Text embedded by the backend for the search query.
+   * @returns This builder for chaining.
    * @throws {@link @nhtio/adk/batteries!E_VECTOR_STORE_QUERY_CONFLICT} when a `near*` clause is already set.
    */
   nearText(text: string): this {
@@ -321,6 +349,8 @@ class VectorQueryBuilder extends FilterBuilder implements PromiseLike<VectorMatc
    * Search by nearest neighbours to the stored vector of the record with the given `id`. Mutually
    * exclusive with the other `near*` clauses.
    *
+   * @param id - Identifier used to locate the record.
+   * @returns This builder for chaining.
    * @throws {@link @nhtio/adk/batteries!E_VECTOR_STORE_QUERY_CONFLICT} when a `near*` clause is already set.
    */
   nearId(id: string): this {
@@ -335,6 +365,8 @@ class VectorQueryBuilder extends FilterBuilder implements PromiseLike<VectorMatc
    * Declare which fields each match projects (id / vector / document / metadata). Required before a
    * search terminal runs. Accepts {@link SelectArg}s: `'*'`, field names, `[field, config]` tuples,
    * or `{ field: config }` maps.
+   * @param args - Fields and optional projection configuration to include in matches.
+   * @returns This builder for chaining.
    */
   select(...args: SelectArg[]): this {
     this.#selectCalled = true
@@ -381,13 +413,21 @@ class VectorQueryBuilder extends FilterBuilder implements PromiseLike<VectorMatc
     return this
   }
 
-  /** Cap the number of matches returned (the search `topK`). */
+  /**
+   * Cap the number of matches returned (the search `topK`).
+   * @param n - Number of results to include or skip.
+   * @returns This builder for chaining.
+   */
   limit(n: number): this {
     this.#topK = n
     return this
   }
 
-  /** Skip the first `n` matches before returning results. */
+  /**
+   * Skip the first `n` matches before returning results.
+   * @param n - Number of results to include or skip.
+   * @returns This builder for chaining.
+   */
   offset(n: number): this {
     this.#offset = n
     return this
@@ -399,6 +439,8 @@ class VectorQueryBuilder extends FilterBuilder implements PromiseLike<VectorMatc
    * written for an eventually-consistent backend keeps working verbatim when the adapter is
    * swapped. Precedence: this > the store's `consistency` option > the adapter's declared
    * `capabilities.consistency.default`. See {@link VectorConsistency}.
+   * @param mode - Consistency mode applied to the operation.
+   * @returns This builder for chaining.
    */
   consistency(mode: VectorConsistency): this {
     this.#consistency = mode
@@ -433,7 +475,10 @@ class VectorQueryBuilder extends FilterBuilder implements PromiseLike<VectorMatc
     return await this.#sink.executeSearch(plan)
   }
 
-  /** Terminal: insert or replace `records` in the collection. */
+  /**
+   * Terminal: insert or replace `records` in the collection.
+   * @param records - Records to write to the vector store.
+   */
   async upsert(records: VectorRecord[]): Promise<void> {
     const plan: UpsertPlan = {
       collection: this.#collection,

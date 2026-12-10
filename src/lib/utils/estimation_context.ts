@@ -88,6 +88,8 @@ export function runWithEstimationWarnings<T>(emit: EstimationWarnEmitter, body: 
  * The warn-sink for the innermost active runner execution, or `undefined` when none is active. A leaf
  * estimator reads this in its catch: `undefined` is the signal to THROW (outside any runner); a defined
  * sink is the signal to emit a warning and return the char-based guesstimate.
+ *
+ * @returns The innermost active warning sink, or `undefined` outside a runner.
  */
 export function currentEstimationWarnEmitter(): EstimationWarnEmitter | undefined {
   return stack.length > 0 ? stack[stack.length - 1] : undefined

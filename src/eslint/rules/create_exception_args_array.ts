@@ -81,6 +81,8 @@ const isUndefinedValue = (node: TSESTree.Node): boolean =>
  * arbitrary trees and would bind to whoever happened to own a file named like ours. An unresolvable
  * base is not a guess: the typed arm simply makes no report and the same-file detection — which is
  * all a source-less consumer ever had — still applies.
+ * @param declaration Declaration whose source path is examined.
+ * @returns Whether the declaration belongs to an ADK exception module.
  */
 const declaredInAdkExceptionModules = (declaration: ts.Declaration): boolean => {
   const path = declaration.getSourceFile().fileName.replace(/\\/g, '/')
@@ -92,7 +94,11 @@ const declaredInAdkExceptionModules = (declaration: ts.Declaration): boolean => 
   )
 }
 
-/** The non-empty tuple type argument of a `createException<[…]>` call, if it has one. */
+/**
+ * Check for a non-empty tuple type argument on a `createException` call.
+ * @param node Call expression to inspect.
+ * @returns Whether any type argument is a non-empty tuple.
+ */
 const hasNonEmptyTupleTypeArgument = (node: TSESTree.CallExpression): boolean => {
   const params = node.typeArguments?.params
   if (!params || params.length === 0) return false
@@ -124,6 +130,9 @@ const hasNonEmptyTupleTypeArgument = (node: TSESTree.CallExpression): boolean =>
  * before recursing. Identity against a declaration in this package's exception modules is what the
  * walk tests, never a name.
  *
+ * @param checker TypeScript checker used to resolve declared types.
+ * @param declaredType Constructor type to inspect.
+ * @returns Whether the type derives from the ADK exception contract.
  * @internal
  */
 const derivesFromAdkException = (checker: ts.TypeChecker, declaredType: ts.Type): boolean => {
@@ -164,6 +173,10 @@ const derivesFromAdkException = (checker: ts.TypeChecker, declaredType: ts.Type)
  * Whether a construct signature carries the `CreatedException` args shape: a first parameter typed
  * as a NON-empty tuple, with a sibling (options) parameter.
  *
+ * @param checker TypeScript checker used to inspect the parameter type.
+ * @param signature Construct signature to inspect.
+ * @param declaration Declaration used as the type lookup location.
+ * @returns Whether the signature has the exception factory's tuple shape.
  * @internal
  */
 const hasNonEmptyTupleFirstParameter = (
@@ -225,6 +238,8 @@ const createExceptionArgsArrayRule = createRule({
      * @remarks
      * The callee's OWN symbol is taken from the AST node (`getSymbolAtLocation(node.callee)`), never
      * from a name lookup, so a shadowing binding resolves to itself and is judged on its own type.
+     * @param node Construction expression whose callee is resolved.
+     * @returns Its declared type and declaration, or undefined if unavailable.
      */
     const declaredTypeOfCallee = (
       node: TSESTree.NewExpression
@@ -253,6 +268,8 @@ const createExceptionArgsArrayRule = createRule({
      * construction of the recorded factory itself. A callee that resolves to no variable at all
      * (the snippet / global / re-export case) keeps the recorded-name behaviour, which is the same
      * conservative convention the rule's import handling already follows.
+     * @param node Construction expression to inspect.
+     * @returns Whether its callee resolves to the recorded factory declaration.
      */
     const constructsRecordedDeclarator = (node: TSESTree.NewExpression): boolean => {
       if (node.callee.type !== 'Identifier') return false
@@ -282,6 +299,8 @@ const createExceptionArgsArrayRule = createRule({
      * the args-tuple one sits after it. `getResolvedSignature()` is not used because it answers with
      * the overload TypeScript picked for THIS argument — for the footgun itself (a bare string) that
      * is the inherited message overload, which is exactly the signature that cannot be recognised.
+     * @param node Construction expression to inspect.
+     * @returns Whether the callee derives from ADK and has a tuple-args signature.
      */
     const hasTupleArgsConstructor = (node: TSESTree.NewExpression): boolean => {
       if (!checker) return false

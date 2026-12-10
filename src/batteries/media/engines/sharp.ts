@@ -64,7 +64,13 @@ const resolveSharp = async (supplied: SharpEngineOptions['sharp']): Promise<Shar
   }
 }
 
-/** Run a fused mutate request through a sharp instance function. */
+/**
+ * Run a fused mutate request through a sharp instance function.
+ *
+ * @param sharp - Sharp factory used to decode and transform the image.
+ * @param request - Image bytes and fused operations to apply.
+ * @returns Encoded output bytes and their MIME type.
+ */
 const runTransform = async (sharp: SharpFn, request: MutateRequest): Promise<EngineBytesResult> => {
   let img = sharp(request.bytes, { animated: true })
 
@@ -159,7 +165,12 @@ const runTransform = async (sharp: SharpFn, request: MutateRequest): Promise<Eng
   return { bytes: new Uint8Array(buffer), mimeType }
 }
 
-/** Build the single mutate capability over a sharp source. */
+/**
+ * Build the single mutate capability over a sharp source.
+ *
+ * @param run - Function executing a fused image mutation.
+ * @returns The declared image mutation capability.
+ */
 const capabilityOf = (
   run: (request: MutateRequest) => Promise<EngineBytesResult>
 ): MutateCapability => ({
@@ -172,6 +183,9 @@ const capabilityOf = (
 /**
  * Build the generation capability over a sharp source: `EMPTY_MIME` → a blank 1024×1024
  * white canvas (3 channels, so jpeg never trips on alpha) in any supported encoding.
+ *
+ * @param getSharp - Lazy resolver for the Sharp factory.
+ * @returns The blank-image generation capability.
  */
 const blankCapability = (getSharp: () => Promise<SharpFn>): ConvertCapability => ({
   from: [EMPTY_MIME],

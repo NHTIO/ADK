@@ -116,7 +116,11 @@ export interface JexlCellOptions {
   transforms?: Record<string, JexlTransform>
 }
 
-/** Describe a non-string predicate so a validation error can name what was actually given. */
+/**
+ * Describe a non-string predicate so a validation error can name what was actually given.
+ * @param value - Predicate candidate to describe.
+ * @returns Human-readable description of the value.
+ */
 const describeValue = (value: unknown): string => {
   if (value === null) return 'null'
   if (value === undefined) return 'undefined'

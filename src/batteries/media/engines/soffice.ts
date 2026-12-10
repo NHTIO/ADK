@@ -198,7 +198,12 @@ const runSoffice = async (
   }
 }
 
-/** The MIME types of one extension group, for capability `from` declarations. */
+/**
+ * Find the MIME types of one extension group for capability `from` declarations.
+ *
+ * @param exts - Filename extensions in the format group.
+ * @returns MIME types mapped to those extensions.
+ */
 const MIMES_OF = (exts: readonly string[]): string[] =>
   Object.entries(EXT_BY_MIME)
     .filter(([, ext]) => exts.includes(ext))

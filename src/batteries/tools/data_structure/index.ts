@@ -20,6 +20,8 @@ import type { BigNumber } from 'mathjs'
  * tests see a number with no precision loss), or a full-precision string otherwise — covering both
  * overflow (which `JSON.stringify` would turn into `null`) and the gap above 2^53 where float64
  * silently rounds (e.g. 3 × MAX_SAFE_INTEGER).
+ * @param big - Arbitrary-precision aggregate produced by mathjs operations.
+ * @returns JSON-safe number when exactly representable, otherwise a decimal string.
  */
 function aggregateValue(big: BigNumber): number | string {
   const asNum = bigToNumber(big)

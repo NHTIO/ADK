@@ -112,7 +112,12 @@ const PER_PHASE_HOOK: Record<BatteryLifecyclePhase, keyof BatteryLifecycleHooks>
   error: 'onError',
 }
 
-/** Invoke a consumer callback, swallowing any throw so a misbehaving hook never breaks a dispatch. */
+/**
+ * Invoke a consumer callback, swallowing any throw so a misbehaving hook never breaks a dispatch.
+ *
+ * @param cb - Optional lifecycle callback to invoke.
+ * @param report - Lifecycle report delivered to the callback.
+ */
 const safeInvoke = (
   cb: BatteryLifecycleCallback | undefined,
   report: BatteryLifecycleReport

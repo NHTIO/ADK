@@ -68,7 +68,11 @@ const narratePathRejection = (
   }
 }
 
-/** Existence-blind default narrator; not-found and denied-by-policy intentionally share wording. */
+/**
+ * Existence-blind default narrator; not-found and denied-by-policy intentionally share wording.
+ * @param o - Structured sandbox outcome to render.
+ * @returns An actionable model-facing description of the outcome.
+ */
 export const defaultSandboxNarrator: SandboxNarrator = (o) => {
   switch (o.kind) {
     case 'not-found':

@@ -54,8 +54,12 @@ export interface WeaviateVectorStoreOptions extends BaseVectorStoreOptions {
  * `col.filter` builder (and `weaviate.Filters.and/or` for groups). Pure and dependency-injected
  * (takes the `col` handle and the `weaviate` module), so it is unit-testable with stubs.
  *
+ * @param col - Weaviate collection handle providing the filter builder.
+ * @param weaviate - Weaviate module providing group filter combinators.
+ * @param filter - Filter condition applied to the query.
  * @throws {@link @nhtio/adk/batteries/vector/exceptions!E_VECTOR_STORE_UNSUPPORTED_FILTER_OPERATOR}
  *   for operators Weaviate cannot express (`nin`, group `not`) or a non-`weaviate` raw dialect.
+ * @returns The Weaviate filter built from the supplied predicate.
  */
 export const translateWeaviateFilter = (col: any, weaviate: any, filter?: VectorFilter): any => {
   if (!filter) return undefined
@@ -128,7 +132,10 @@ export class WeaviateVectorStore extends BaseVectorStore {
   #weaviate: any = null
   #dims = new Map<string, number>()
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

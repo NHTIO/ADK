@@ -95,6 +95,7 @@ export class SpooledYamlArtifact extends SpooledArtifact {
   #docs: unknown[] | undefined
 
   /**
+   * Creates a YAML artifact backed by the given reader.
    * @param reader - The backing store to read from.
    * @param options - Optional configuration for parsing.
    * @param options.multiDocument - Declares the source's document mode. `true` parses as a
@@ -207,6 +208,9 @@ export class SpooledYamlArtifact extends SpooledArtifact {
   /**
    * Forges base-class tools plus YAML-specific tools narrowed to {@link SpooledYamlArtifact}.
    *
+   * @param ctx - Dispatch context containing artifacts to query.
+   * @returns Registry of applicable base and YAML query tools.
+   *
    * @remarks
    * Standard subclass extension pattern: call `SpooledArtifact.forgeTools(ctx)` to produce
    * the base seven `artifact_*` tools narrowed to any `SpooledArtifact` in the turn, then
@@ -270,6 +274,7 @@ export class SpooledYamlArtifact extends SpooledArtifact {
 
   /**
    * Parses and caches all documents from the artifact.
+   * @returns Parsed documents in stream order.
    *
    * @remarks
    * Uses `js-yaml.loadAll` to extract all documents from the stream. A single-document source
@@ -484,6 +489,9 @@ export class SpooledYamlArtifact extends SpooledArtifact {
  * to `null`, losing the original value. This replacer renders non-finite numbers as their
  * YAML string representations so the information survives the JSON round-trip.
  *
+ * @param _key - Property key supplied by JSON serialization.
+ * @param value - Value to preserve or pass through.
+ * @returns A YAML token for non-finite numbers, otherwise the original value.
  * @internal
  */
 function nonFiniteReplacer(_key: string, value: unknown): unknown {

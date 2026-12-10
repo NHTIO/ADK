@@ -186,6 +186,8 @@ const DEFAULT_TIMEOUT_MS = 5_000
 const MEMORY_CEILING_EXCEEDED = 'lua-cell: memory ceiling exceeded'
 /**
  * Build the full model-addressed out-of-memory message naming the ceiling in bytes.
+ * @param ceilingBytes - Configured memory ceiling in bytes.
+ * @returns Named memory-ceiling failure message.
  */
 const memoryCeilingMessage = (ceilingBytes: number): string =>
   `${MEMORY_CEILING_EXCEEDED} (${ceilingBytes} bytes)`
@@ -276,6 +278,9 @@ export interface LuaCell extends PredicateEvaluator {
  * suitable for pushing into the Lua VM. Cycles are not expected (outputs are freeze-checked for
  * encodability), but this guards against them anyway by returning a placeholder rather than
  * recursing forever.
+ * @param value - Output value to marshal.
+ * @param seen - Previously visited container references.
+ * @returns Lua-compatible plain data.
  */
 const marshalValue = (value: unknown, seen: Set<unknown>): unknown => {
   if (value === null || value === undefined) return null
@@ -337,6 +342,8 @@ const marshalValue = (value: unknown, seen: Set<unknown>): unknown => {
  * Marshal the whole `OutputTable` to a plain Lua-friendly object keyed `${nodeId}:${branchKey}`.
  * Each entry is an array of `{json: {...}}` items, mirroring `NodeOutput.items` so a predicate can
  * index `ctx[nodeId .. ':' .. branchKey][i].json.field`.
+ * @param outputs - Branch-local output table to marshal.
+ * @returns Plain object of marshalled output items.
  */
 const marshalOutputs = (outputs: ReadonlyMap<string, NodeOutput>): Record<string, unknown> => {
   const out: Record<string, unknown> = {}
@@ -364,6 +371,8 @@ const LUA_BYTECODE_MAGIC = 0x1b // ESC
 /**
  * Returns `true` if `source` looks like precompiled Lua bytecode. Refuses bytecode so the cell
  * never relies on the bytecode verifier as a security boundary.
+ * @param source - Lua chunk to inspect.
+ * @returns Whether the chunk begins with the bytecode signature.
  */
 const looksLikeBytecode = (source: string): boolean => {
   if (source.length < 4) return false
@@ -399,6 +408,13 @@ interface VmHandle {
  * the allocator cap (`setMemoryMax`) is set on the engine itself; the wall-clock deadline is
  * checked in the hook too so a script that runs many short instructions without hitting the
  * instruction count is still bounded by time.
+ * @param wasmoon - Loaded Lua runtime module.
+ * @param opts - VM enforcement options.
+ * @param opts.instructionLimit - Instruction count between hook invocations.
+ * @param opts.memoryCeilingBytes - Maximum VM allocation in bytes.
+ * @param opts.deadline - Absolute wall-clock deadline.
+ * @param opts.memoryCapLive - Whether the allocator cap probe passed.
+ * @returns Sandboxed VM handle for evaluation and teardown.
  */
 const buildVm = async (
   wasmoon: WasmoonModule,
@@ -508,6 +524,7 @@ const buildVm = async (
 /**
  * Tear down a VM built by `buildVm`. Safe to call on a partially-built handle. Removes the count
  * hook pointer and closes the engine, releasing the WASM allocation.
+ * @param handle - VM handle to close, or null if construction failed.
  */
 const closeVm = (handle: VmHandle | null): void => {
   if (!handle) return
@@ -607,6 +624,8 @@ const getWorkerCtor = (): WorkerConstructor => {
  * The expired-deadline check is synchronous and before the first wasmoon import on the host side
  * as well (see `evaluate`); the worker independently checks the same absolute epoch before arming
  * its timer, so a process that started past its deadline is killed from either side.
+ * @param deadline - Absolute deadline in milliseconds since the epoch.
+ * @returns Function that disarms and terminates the worker.
  */
 const armWatchdog = (deadline: number): (() => void) => {
   const Worker = getWorkerCtor()
@@ -949,6 +968,8 @@ export const createLuaCell = (options?: CreateLuaCellOptions): LuaCell => {
  * re-thrown by the host catch). Used to single out an OOM from other runtime errors: an OOM is
  * surfaced as a clean, named, model-addressed failure (naming the ceiling), while other runtime
  * errors are converted to the safe fallback verdict. Never throws.
+ * @param err - Runtime error to inspect.
+ * @returns Whether it signals an out-of-memory failure.
  */
 const isOutOfMemoryError = (err: unknown): boolean => {
   if (!isInstanceOf(err, 'Error', Error)) return false
@@ -977,6 +998,8 @@ const isOutOfMemoryError = (err: unknown): boolean => {
  *
  * Defensive against a non-`MultiReturn` result (a future wasmoon surface, or a mock): a non-array
  * is passed through unchanged so interpretation still works.
+ * @param result - Raw wasmoon call result.
+ * @returns First returned value, or the original non-array result.
  */
 const firstReturnValue = (result: unknown): unknown => {
   if (Array.isArray(result)) {
@@ -994,6 +1017,8 @@ const firstReturnValue = (result: unknown): unknown => {
  * `false`), and `true` for any other value — number (incl. `0`), string (incl. `''`), table,
  * function, etc. Author receives the value the predicate returned, interpreted the way Lua
  * itself would interpret it.
+ * @param value - Lua return value surfaced by wasmoon.
+ * @returns Its Lua truthiness.
  */
 const toBoolean = (value: unknown): boolean => {
   if (value === null || value === undefined) return false
@@ -1009,6 +1034,9 @@ const toBoolean = (value: unknown): boolean => {
  * member of `cases`; otherwise `null` (the `default` handle). A non-string return (number,
  * boolean, table) is NOT coerced — the select contract is "return the label string or nil", and
  * coercing would let a predicate accidentally match by numeric index.
+ * @param value - Lua return value to interpret.
+ * @param cases - Declared select case labels.
+ * @returns Matching case label, or null for the default.
  */
 const toCaseLabel = (value: unknown, cases: readonly string[]): string | null => {
   if (typeof value !== 'string') return null
@@ -1021,6 +1049,9 @@ const toCaseLabel = (value: unknown, cases: readonly string[]): string | null =>
  * evaluate. For a `branch` this is `{kind:'branch', matched:false}` (the `no_match`/`default`
  * path); for a `select` this is `{kind:'select', caseLabel:null}` (the `default` handle). A
  * predicate is never allowed to crash the run, so this NEVER throws.
+ * @param node - Branch or select node being evaluated.
+ * @param _err - Optional evaluation failure, intentionally not exposed.
+ * @returns Safe no-match or default verdict.
  */
 const safeFallbackVerdict = (node: PlanNode, _err?: unknown): PredicateVerdict => {
   if (node.kind === 'branch') return { kind: 'branch', matched: false }

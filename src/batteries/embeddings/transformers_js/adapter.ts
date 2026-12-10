@@ -69,12 +69,14 @@ export class TransformersJsEmbeddingsAdapter {
   /**
    * Whether this battery is available. transformers.js is environment-neutral (Node + browser), so
    * this is `true` whenever the runtime can import the peer — there is no WebGPU requirement.
+   * @returns Always true; the peer is loaded lazily.
    */
   public static isAvailable(): boolean {
     return true
   }
 
   /**
+   * Create a transformers.js embeddings adapter with validated options.
    * @param options - Constructor options. Validated eagerly.
    * @throws {@link @nhtio/adk/batteries!E_INVALID_TRANSFORMERS_JS_EMBEDDINGS_OPTIONS} when invalid.
    */
@@ -83,12 +85,18 @@ export class TransformersJsEmbeddingsAdapter {
     this.#pipeline = this.#options.pipeline
   }
 
-  /** Declared output dimensionality (from options), or `undefined` if not configured. */
+  /**
+   * Declared output dimensionality (from options), or `undefined` if not configured.
+   * @returns The configured vector dimension, if supplied.
+   */
   get dimensions(): number | undefined {
     return this.#options.dimensions
   }
 
-  /** Instance availability probe (honours an injected `isAvailable`). */
+  /**
+   * Instance availability probe (honours an injected `isAvailable`).
+   * @returns Whether the configured availability probe succeeds.
+   */
   isAvailable(): boolean {
     return (this.#options.isAvailable ?? TransformersJsEmbeddingsAdapter.isAvailable)()
   }

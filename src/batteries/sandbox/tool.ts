@@ -169,6 +169,8 @@ const line = (value: string): Uint8Array => encoder.encode(`${value}\n`)
  * "caused by"). The command is never accumulated here. `timeout_seconds` defaults to 300 and is
  * a tool argument. Non-zero exits, violations, timeouts, and post-spawn I/O failures return the
  * singular artifact; failures meaning the command never ran throw instead.
+ * @param options - Enforcer, policy, gate and output configuration for the tool.
+ * @returns The configured shell-command tool.
  */
 export const createRunShellCommandTool = (options: RunShellCommandOptions): Tool => {
   if (!options.gate) throw new E_SANDBOX_GATE_REQUIRED(['run_shell_command requires a gate'])

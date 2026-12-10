@@ -146,6 +146,7 @@ export class FlydriveSpoolReader implements SpoolReader {
    * effectively a property access. In **streaming mode** there is no cache: the file is
    * re-streamed and concatenated on every call. Use {@link @nhtio/adk!SpooledArtifact.asString} judiciously
    * on large streaming-mode artifacts.
+   * @returns Complete decoded content of the stored file.
    */
   async readAll(): Promise<string> {
     const state = await this.#load()
@@ -180,6 +181,7 @@ export class FlydriveSpoolReader implements SpoolReader {
   /**
    * Lazily initialise the reader's mode-specific state. Called by every public method; the
    * promise is cached so the work runs at most once.
+   * @returns Shared promise resolving to the reader's mode-specific state.
    */
   #load(): Promise<ReaderState> {
     if (!this.#ready) this.#ready = this.#init()
@@ -239,6 +241,9 @@ export class FlydriveSpoolReader implements SpoolReader {
    * Streams the byte range `[start, end)` from the backing disk and returns it as a UTF-8
    * string, stripping a trailing `\n` if present.
    *
+   * @param start - Inclusive byte offset at which the requested line begins.
+   * @param end - Exclusive byte offset at which the requested line ends.
+   * @returns UTF-8 text in the requested range, without one trailing newline.
    * @remarks
    * flydrive doesn't expose native byte-range reads, so we open a fresh stream and skip until
    * we reach the requested start offset, then collect until we reach `end`. This is O(end)
@@ -411,6 +416,8 @@ export class FlydriveSpoolStore implements SpoolStore {
   /**
    * Returns the full disk key for a given `callId` (i.e. `keyPrefix + callId`).
    *
+   * @param callId - Spool identifier combined with this store's key prefix.
+   * @returns Flydrive key used to address the stored entry.
    * @remarks
    * Useful for tests or for callers that want to interact with the underlying disk directly.
    */

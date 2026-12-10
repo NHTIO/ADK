@@ -97,13 +97,16 @@ export class TransformersJsCaptionAdapter {
   /**
    * Whether this battery is available. transformers.js is environment-neutral (Node + browser), so
    * this is `true` whenever the runtime can import the peer — there is no WebGPU requirement.
+   * @returns Always true; peer loading waits until a pipeline is requested.
    */
   public static isAvailable(): boolean {
     return true
   }
 
   /**
-   * @param options - Constructor options. Validated eagerly.
+   * Construct a caption adapter and validate its model configuration.
+   * @param options - Model, pipeline, and injectable runtime settings.
+   * @returns Reusable adapter with lazy pipeline initialization.
    * @throws {@link @nhtio/adk/batteries!E_INVALID_TRANSFORMERS_JS_CAPTION_OPTIONS} when invalid.
    */
   constructor(options: unknown) {
@@ -111,7 +114,10 @@ export class TransformersJsCaptionAdapter {
     this.#pipeline = this.#options.pipeline
   }
 
-  /** Instance availability probe (honours an injected `isAvailable`). */
+  /**
+   * Probe availability using the configured override when present.
+   * @returns Whether this adapter can load a transformers.js pipeline.
+   */
   isAvailable(): boolean {
     return (this.#options.isAvailable ?? TransformersJsCaptionAdapter.isAvailable)()
   }

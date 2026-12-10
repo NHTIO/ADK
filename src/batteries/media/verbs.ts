@@ -867,7 +867,13 @@ export const suggestVerbs = (input: string, candidates: readonly string[]): stri
   return scored.slice(0, 3).map((s) => s.name)
 }
 
-/** Classic two-row Levenshtein distance. */
+/**
+ * Compute classic two-row Levenshtein distance.
+ *
+ * @param a - First string to compare.
+ * @param b - Second string to compare.
+ * @returns The minimum number of single-character edits between the strings.
+ */
 const levenshtein = (a: string, b: string): number => {
   if (a === b) return 0
   if (a.length === 0) return b.length

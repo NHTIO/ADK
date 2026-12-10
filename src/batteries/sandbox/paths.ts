@@ -35,14 +35,22 @@ export const classifySandboxPathRejection = (input: string): SandboxPathRejectio
   return undefined
 }
 
-/** Return whether a path is an unambiguous host escape before normalisation. */
+/**
+ * Return whether a path is an unambiguous host escape before normalisation.
+ * @param input - Model-supplied path to classify.
+ * @returns Whether the path has a rejected host escape form.
+ */
 export const isRejectedSandboxPath = (input: string): boolean =>
   classifySandboxPathRejection(input) !== undefined
 
 const joinSandboxBackendPath = (root: string, relative: string): string =>
   root === '/' ? `/${relative}` : `${root}${relative ? `/${relative}` : ''}`
 
-/** Normalise a model path; leading separators denote the sandbox root. */
+/**
+ * Normalise a model path; leading separators denote the sandbox root.
+ * @param input - Model-supplied path to normalize.
+ * @returns The normalized workspace-relative path.
+ */
 export const normalizeSandboxPath = (input: string): string => {
   const parts: string[] = []
   for (const part of input.replaceAll('\\', '/').split('/')) {
@@ -58,6 +66,9 @@ export const normalizeSandboxPath = (input: string): string => {
 /**
  * Create a symlink guard for paths whose final component may not exist yet.
  * Stat failures are treated as absence, matching the sandbox regular-file helpers.
+ * @param root - Backend workspace root to inspect.
+ * @param fileSystem - Filesystem used to stat existing components.
+ * @returns A guard that rejects existing symlink components.
  */
 export const createExistingSymlinkGuard = (
   root: string,
@@ -80,7 +91,12 @@ export const createExistingSymlinkGuard = (
   }
 }
 
-/** Create a translator that applies the five-step, workspace-relative path policy. */
+/**
+ * Create a translator that applies the five-step, workspace-relative path policy.
+ * @param root - Absolute backend workspace root.
+ * @param fileSystem - Filesystem used to check path components.
+ * @returns A translator enforcing containment and symlink checks.
+ */
 export const createPathTranslator = (
   root: string,
   fileSystem: SandboxFileSystem
@@ -110,7 +126,10 @@ export const createPathTranslator = (
     await assertNoSymlinkComponents(relative)
     return relative
   }
-  /** Refuse symlink components on the resolved path and every parent. */
+  /**
+   * Refuse symlink components on the resolved path and every parent.
+   * @param relative - Workspace-relative path whose components are checked.
+   */
   const assertNoSymlinkComponents = async (relative: string): Promise<void> => {
     const parts = relative ? relative.split('/') : []
     for (let index = 0; index <= parts.length; index += 1) {

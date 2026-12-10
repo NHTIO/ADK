@@ -75,7 +75,11 @@ export type ArtifactResolver =
 export type SyncArtifactResolver =
   SpooledArtifactCtor | (() => SpooledArtifactCtor | { default: SpooledArtifactCtor })
 
-/** Unwrap a resolved value that may be a module namespace whose `default` is the constructor. */
+/**
+ * Unwrap a resolved value that may be a module namespace whose `default` is the constructor.
+ * @param value - Resolver result that may be a module namespace with a default export.
+ * @returns The exported constructor when found, otherwise the original value.
+ */
 const unwrapDefault = (value: unknown): unknown => {
   if (isObject(value) && 'default' in value) {
     const def = (value as { default?: unknown }).default
@@ -175,7 +179,11 @@ interface ShortCircuitSignal {
   result: string
 }
 
-/** `true` when `value` is the short-circuit sentinel produced by {@link makeShortCircuit}. */
+/**
+ * `true` when `value` is the short-circuit sentinel produced by {@link makeShortCircuit}.
+ * @param value - Thrown or returned value to inspect for the private pipeline sentinel.
+ * @returns Whether the value carries the short-circuit marker and result payload.
+ */
 export const isShortCircuit = (value: unknown): value is { result: string } =>
   isObject(value) && (value as Record<symbol, unknown>)[SHORT_CIRCUIT] === true
 

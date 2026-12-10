@@ -84,6 +84,7 @@ export class SpooledToonArtifact extends SpooledArtifact {
   #options: ToonDecodeOptions | undefined
 
   /**
+   * Creates a TOON artifact backed by the given reader.
    * @param reader - The backing store to read from.
    * @param options - Optional TOON decode options.
    */
@@ -191,6 +192,9 @@ export class SpooledToonArtifact extends SpooledArtifact {
   /**
    * Forges base-class tools plus TOON-specific tools narrowed to {@link SpooledToonArtifact}.
    *
+   * @param ctx - Dispatch context containing artifacts to query.
+   * @returns Registry of applicable base and TOON query tools.
+   *
    * @remarks
    * Standard subclass extension pattern: call `SpooledArtifact.forgeTools(ctx)` to produce
    * the base seven `artifact_*` tools narrowed to any `SpooledArtifact` in the turn, then
@@ -284,6 +288,8 @@ export class SpooledToonArtifact extends SpooledArtifact {
 
   /**
    * Formats an error from the TOON decoder, including line number and source.
+   * @param err - Decoder error to format.
+   * @returns Human-readable decoder error details.
    */
   #formatToonError(err: unknown): string {
     if (isObject(err) && (err as Record<string, unknown>).name === 'ToonDecodeError') {
@@ -297,6 +303,7 @@ export class SpooledToonArtifact extends SpooledArtifact {
 
   /**
    * Loads the TOON module lazily, with error handling.
+   * @returns The shared TOON module.
    *
    * @remarks
    * Uses the module-level `toonModulePromise` to ensure the in-flight promise and error state

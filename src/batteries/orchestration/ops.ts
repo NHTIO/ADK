@@ -33,6 +33,9 @@ import type {
 // ── the three-part key ───────────────────────────────────────────────────────
 /**
  * Total order over ops: `(lamport, actorId, opId)`.
+ * @param a - First operation to compare.
+ * @param b - Second operation to compare.
+ * @returns Their deterministic ordering.
  *
  * @remarks
  * All three parts are REQUIRED, and the reason is convergence. `(lamport, actorId)` alone is not a
@@ -55,7 +58,10 @@ const byKey = (a: PlanOp, b: PlanOp): number => {
 // ── spine copy ───────────────────────────────────────────────────────────────
 /**
  * True for a PLAIN object — one whose prototype is `Object.prototype` or `null`. This is the same
- * distinction `encoding.ts`'s `isPlainObject` makes: every encoder-owned value (`Date`, `RegExp`,
+ * @param v - Value to inspect.
+ * @returns Whether the value is a plain object.
+ *
+ * This is the distinction `encoding.ts`'s `isPlainObject` makes: every encoder-owned value (`Date`, `RegExp`,
  * `Map`, `Set`, typed arrays, `ArrayBuffer`, `DataView`, bigint, luxon values, and
  * `NodeRef`/`ParamRef` instances) has a non-plain prototype.
  */
@@ -67,6 +73,8 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
 
 /**
  * Copy the PLAIN-OBJECT/ARRAY spine of a value, carrying every other value across BY REFERENCE.
+ * @param value - Value whose plain containers are copied.
+ * @returns Copied container spine with non-plain values preserved.
  *
  * @remarks
  * The fold treats every op as strictly read-only input, so it must never hand the caller's op
@@ -91,6 +99,10 @@ const copySpine = (value: unknown): unknown => {
  * Set a dot-path within a node definition, COPYING along the path so the source op's node object
  * is never mutated. Intermediate objects are created when absent. The value is assigned by
  * reference (never copied) — the fold does not own the op's values.
+ * @param root - Definition to copy and update.
+ * @param path - Dot-separated field path.
+ * @param value - Value to assign at the path.
+ * @returns Updated copy of the root.
  */
 const setPath = (root: unknown, path: string, value: unknown): unknown => {
   const parts = path.split('.')

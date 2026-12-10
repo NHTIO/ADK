@@ -77,7 +77,11 @@ export const FAMILY_RECIPES: Record<string, readonly string[]> = {
 
 const resolved = new Map<string, OrderingProfile>()
 
-/** Resolves and memoizes a family recipe; Grok is a true no-rule baseline, not an empty recipe. */
+/**
+ * Resolves and memoizes a family recipe; Grok is a true no-rule baseline, not an empty recipe.
+ * @param key - Model family recipe name.
+ * @returns The composed family profile.
+ */
 export const resolveFamilyRecipe = (key: string): OrderingProfile => {
   if (key === 'grok') return permissive
   const cached = resolved.get(key)

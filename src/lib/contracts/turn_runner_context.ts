@@ -408,6 +408,8 @@ export class TurnContext {
   }
 
   /**
+   * Creates a turn context and binds the runner's runtime callbacks.
+   *
    * @param raw - The raw context input validated against {@link turnContextSchema}.
    * @param injected - Runtime callbacks supplied by `TurnRunner`; bound as instance methods so
    *   middleware can call fetch and emit methods directly on the context.

@@ -197,7 +197,11 @@ type RuleListPolarity = 'restrictive' | 'permissive'
 const listMatch = (path: string, rules: readonly string[], polarity: RuleListPolarity): boolean =>
   rules.some((rule) => matches(path, rule, polarity))
 
-/** In-process counterpart of SRT's two derived restriction lists. */
+/**
+ * In-process counterpart of SRT's two derived restriction lists.
+ * @param rules - Restriction rules used to evaluate filesystem access.
+ * @returns An in-process filesystem policy evaluator.
+ */
 export const createFsNode = (rules: DerivedRules): FsNode => {
   const canonical = (value: string): string => {
     try {
@@ -244,7 +248,29 @@ export const createFsNode = (rules: DerivedRules): FsNode => {
   }
 }
 
-/** Construct a derived snapshot from the shapes returned by SRT. */
+/**
+ * Construct a derived snapshot from the shapes returned by SRT.
+ * @param input - SRT-derived settings used to reproduce the effective rules.
+ * @param input.platform - Operating system whose SRT rules are being reproduced.
+ * @param input.read - Read-access restrictions from the sandbox profile.
+ * @param input.read.denyOnly - Paths denied for reads unless explicitly allowed.
+ * @param input.read.allowWithinDeny - Paths permitted within otherwise denied read locations.
+ * @param input.write - Write-access restrictions from the sandbox profile.
+ * @param input.write.allowOnly - Paths permitted for writes.
+ * @param input.write.denyWithinAllow - Paths denied within otherwise writable locations.
+ * @param input.filesystemDisabled - Whether filesystem access is disabled.
+ * @param input.network - Network-access restrictions from the sandbox profile.
+ * @param input.network.disabled - Whether network access is disabled.
+ * @param input.network.allowedDomains - Network domains permitted by the profile.
+ * @param input.network.deniedDomains - Network domains blocked by the profile.
+ * @param input.mandatoryDeny - Additional paths denied by the platform policy.
+ * @param input.mandatoryDeny.form - Shape of the mandatory-deny configuration.
+ * @param input.mandatoryDeny.entries - Paths to deny regardless of ordinary rules.
+ * @param input.mandatoryDeny.allowGitConfig - Whether Git configuration remains accessible.
+ * @param input.mandatoryDeny.searchDepth - Maximum depth used when reproducing search restrictions.
+ * @param input.mandatoryDeny.dotGitWasDirectory - Whether the workspace Git metadata was a directory.
+ * @returns The normalized derived policy snapshot.
+ */
 export const derivedRulesFromSrt = (input: {
   platform: 'darwin' | 'linux'
   read: { denyOnly: readonly string[]; allowWithinDeny?: readonly string[] }
@@ -356,6 +382,10 @@ export const DANGEROUS_DIRECTORIES = [
  * is a real DIRECTORY (in a worktree it is a file, and denying it would break bwrap).
  *
  * @param options - The cwd the profile was built against, and the inputs that change the set.
+ * @param options.cwd - The cwd used for this operation.
+ * @param options.allowGitConfig - Whether Git configuration remains accessible.
+ * @param options.platform - Operating system whose SRT rules are being reproduced.
+ * @param options.dotGitIsDirectory - Whether the workspace `.git` entry is a directory.
  * @returns The reproduced entries, in the platform's own form.
  */
 export const reproduceMandatoryDeny = (options: {

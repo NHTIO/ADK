@@ -20,7 +20,7 @@ export type ExceptionOptions = ErrorOptions & {
 /**
  * Constructor signature of an exception class produced by {@link createException}.
  *
- * @typeParam T - Tuple of printf-style format argument types. When `T` is an empty tuple the
+ * @template T - Tuple of printf-style format argument types. When `T` is an empty tuple the
  *   constructor takes no positional message arguments; when non-empty the first argument must be
  *   an array of values matching `T`.
  */
@@ -38,7 +38,7 @@ export type CreatedException<T extends any[] = []> = typeof BaseException &
  * @remarks
  * Prefer this over hand-writing subclasses for simple, static exception definitions.
  *
- * @typeParam T - Tuple of printf format argument types. Pass a non-empty tuple to require
+ * @template T - Tuple of printf format argument types. Pass a non-empty tuple to require
  *   callers to supply interpolation values at the throw site.
  *
  * @param name - The `name` property set on thrown instances (used by `isNamedException`).

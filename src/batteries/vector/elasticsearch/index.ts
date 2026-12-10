@@ -57,6 +57,8 @@ const similarity = (metric: DistanceMetric): string =>
 /**
  * Compile the neutral filter tree to an Elasticsearch bool-query clause over `metadata.*`.
  * String values use the `.keyword` sub-field for exact match; numbers use range/term.
+ * @param filter - Filter condition applied to the query.
+ * @returns The backend filter, or undefined when no filter is supplied.
  */
 export const translateElasticsearchFilter = (
   filter?: VectorFilter
@@ -121,6 +123,9 @@ export const translateElasticsearchFilter = (
   return undefined
 }
 
+/**
+ * Vector store backed by Elasticsearch 8 indexes with dense-vector KNN search.
+ */
 export class ElasticsearchVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -140,7 +145,10 @@ export class ElasticsearchVectorStore extends BaseVectorStore {
     return this.options as ElasticsearchVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

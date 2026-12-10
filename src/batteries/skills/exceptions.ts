@@ -146,7 +146,12 @@ export const E_SKILL_WORKSPACE_FAILED = createException<[string]>(
 
 const failure = (code: string, message: string): string => `Error (${code}): ${message}`
 
-/** Render skill runtime errors for the model; configuration errors remain fatal. */
+/**
+ * Render skill runtime errors for the model; configuration errors remain fatal.
+ * @param err - Runtime value caught while invoking a skill-owned operation.
+ * @returns Model-facing error string for recognized skill exceptions.
+ * @throws The original value when it is not a skill runtime exception.
+ */
 export const renderError = (err: unknown): string => {
   if (isError(err) && err.name.startsWith('E_SKILL_')) {
     return failure(err.name.replace(/^E_SKILL_/, ''), err.message)

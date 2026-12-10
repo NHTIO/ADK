@@ -28,6 +28,17 @@ import type { ToolGateFn } from '@nhtio/adk/batteries/tools/_shared'
  * an unrecoverable payload because the inner executor attaches no cause. This wrapper does not
  * race an in-process handler against ctx.abortSignal: a handler that never settles hangs the turn;
  * skills needing cancellation should ship a script.
+ * @param o - Original tool and skill-owned wrapping policy.
+ * @param o.original - Third-party tool supplied by the skill descriptor.
+ * @param o.skill - Owning skill identity and declared output trust provenance.
+ * @param o.skill.id - Stable skill identifier attached to tool metadata.
+ * @param o.skill.version - Version recorded on the wrapped tool.
+ * @param o.skill.trustTier - Provenance used to constrain returned content trust.
+ * @param o.record - Liveness/refcount record guarding calls across unloads.
+ * @param o.gate - Required approval gate, absent only under explicit unsafe configuration.
+ * @param o.resolveArtifact - Resolves the configured artifact constructor for this tool.
+ * @param o.declaredOutput - Optional output kind checked against the runtime result.
+ * @returns New tool wrapper enforcing liveness, gating, and output validation.
  */
 export const rewrapSkillTool = (o: {
   /** The third-party tool exactly as the descriptor supplied it. */
@@ -88,6 +99,14 @@ const TOOL_NAME = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/
 /**
  * Check imported and generated names before reservations or registration. Artifact readers are
  * derived from core's live method registries, including the mandatory raw and markdown kinds.
+ * @param o - Candidate names and current reservation/registry state.
+ * @param o.candidates - Imported and generated tool names to validate together.
+ * @param o.reserved - Names reserved by other skills during preparation.
+ * @param o.registryNames - Names already present in the target tool registry.
+ * @param o.registryOwners - Skill owner metadata for registered names.
+ * @param o.skillId - Skill being prepared, allowed to retain its own registered names.
+ * @param o.artifactKinds - Additional artifact constructors whose reader tools reserve names.
+ * @throws Skill manifest or collision exceptions when a candidate name cannot be registered.
  */
 export const assertSkillToolNames = (o: {
   candidates: readonly string[]

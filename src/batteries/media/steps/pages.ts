@@ -55,7 +55,12 @@ const checkIndices = (verb: string, indices: number[], pageCount: number): void 
   }
 }
 
-/** `select` — keep only the listed 1-based pages, producing one document. */
+/**
+ * `select` — keep only the listed 1-based pages, producing one document.
+ *
+ * @param ctx - Input PDF and selected page indices.
+ * @returns A PDF containing the selected pages.
+ */
 export const selectStep: StepImpl = async (ctx) => {
   requirePdf('select', ctx.payload)
   const pages = argOf<number[]>(ctx.step, 'pages') as number[]
@@ -72,7 +77,12 @@ export const selectStep: StepImpl = async (ctx) => {
   return { kind: 'media', payload: { ...ctx.payload, bytes: new Uint8Array(bytes) } }
 }
 
-/** `split` — split into multiple documents by page (optionally grouped by JSON ranges). */
+/**
+ * `split` — split into multiple documents by page (optionally grouped by JSON ranges).
+ *
+ * @param ctx - Input PDF and optional page ranges.
+ * @returns The resulting list of PDF documents.
+ */
 export const splitStep: StepImpl = async (ctx) => {
   requirePdf('split', ctx.payload)
   const by = argOf<string>(ctx.step, 'by') ?? 'page'
@@ -122,7 +132,12 @@ export const splitStep: StepImpl = async (ctx) => {
   return { kind: 'media-list', payloads }
 }
 
-/** `merge` — append the referenced media's pages, in order. */
+/**
+ * `merge` — append the referenced media's pages, in order.
+ *
+ * @param ctx - Input PDF and references to documents to append.
+ * @returns A PDF containing the combined pages.
+ */
 export const mergeStep: StepImpl = async (ctx) => {
   requirePdf('merge', ctx.payload)
   const raw = ctx.step.args.with
@@ -146,7 +161,12 @@ export const mergeStep: StepImpl = async (ctx) => {
   return { kind: 'media', payload: { ...ctx.payload, bytes } }
 }
 
-/** `reorder` — rebuild the document with pages in the given 1-based order. */
+/**
+ * `reorder` — rebuild the document with pages in the given 1-based order.
+ *
+ * @param ctx - Input PDF and requested page order.
+ * @returns A PDF with its pages reordered.
+ */
 export const reorderStep: StepImpl = async (ctx) => {
   requirePdf('reorder', ctx.payload)
   const order = argOf<number[]>(ctx.step, 'order') as number[]

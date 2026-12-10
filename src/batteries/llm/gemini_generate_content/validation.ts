@@ -103,6 +103,8 @@ export const geminiGenerateContentOptionsSchema = validator.object({
 /**
  * Validate and normalise adapter options.
  *
+ * @param input - Unvalidated adapter options.
+ * @returns Validated options with schema defaults applied.
  * @throws {@link E_INVALID_GEMINI_GENERATE_CONTENT_OPTIONS} when validation fails.
  */
 export const validateOptions = (input: unknown): GeminiGenerateContentAdapterOptions => {

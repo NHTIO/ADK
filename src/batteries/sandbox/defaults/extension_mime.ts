@@ -83,7 +83,13 @@ const extensionOf = (path: string): string | undefined => {
   return name.slice(dot + 1).toLowerCase()
 }
 
-/** Resolve a MIME type from a filename, without sniffing bytes. */
+/**
+ * Resolve a MIME type from a filename, without sniffing bytes.
+ * @param root0 - Resolver context containing the path and optional declared MIME type.
+ * @param root0.path - Filesystem path processed by this operation.
+ * @param root0.declared - Declared MIME type, when supplied.
+ * @returns The declared or extension-derived MIME type, if known.
+ */
 export const extensionMimeResolver: MimeResolver = ({ path, declared }) => {
   if (declared !== undefined && declared.trim() !== '') return declared
   return SANDBOX_EXTENSION_MIME[extensionOf(path) ?? '']
@@ -95,6 +101,13 @@ export const defaultMimeResolver = extensionMimeResolver
 /**
  * Run a resolver and fall back to the extension resolver when it declines.
  * The callback supplied to consumer code is always bounded by `maxPeekBytes`.
+ * @param path - Filesystem path processed by this operation.
+ * @param resolver - Resolver used before falling back to the extension map.
+ * @param options - Options that configure this operation.
+ * @param options.declared - Declared MIME type, when supplied.
+ * @param options.maxPeekBytes - Maximum number of bytes exposed to the resolver.
+ * @param options.peek - Bounded callback for reading file bytes.
+ * @returns The resolved MIME type, or undefined if neither resolver identifies it.
  */
 export const resolveMime = async (
   path: string,

@@ -27,6 +27,11 @@ const render = (value: unknown): { value: unknown; encoding: 'encoder' | 'partia
 /**
  * Construct a minimal SES-backed in-process guest.
  *
+ * @param globals - Callable endowments exposed to the guest compartment.
+ * @param limits - Caps on guest log event count and size.
+ * @param modules - Module endowments passed to the SES compartment.
+ * @param hostLockdown - Whether process-global host lockdown is permitted; required for this runtime.
+ * @returns A guest handle for evaluating source in SES compartments.
  * @remarks In Node, SES lockdown is process-global: this hardens the whole host realm, not
  * only the guest. Guest-scoped isolation requires a worker or child runtime.
  */

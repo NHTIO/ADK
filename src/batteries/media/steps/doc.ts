@@ -56,6 +56,13 @@ const unescapeXml = (value: string): string =>
 /**
  * Replace matches inside text nodes of OOXML, aggregating runs per paragraph so patterns
  * spanning split runs still match (Word splits text across `w:t` runs on formatting changes).
+ *
+ * @param xml - OOXML part to transform.
+ * @param paragraphTag - Paragraph element name for the document format.
+ * @param textTag - Text-run element name for the document format.
+ * @param pattern - Pattern to match against aggregated paragraph text.
+ * @param replacement - Replacement text for matches.
+ * @returns Updated XML and the number of matches.
  */
 const replaceInOoxml = (
   xml: string,
@@ -100,7 +107,14 @@ const replaceInOoxml = (
   return { xml: result, matchCount: totalMatches }
 }
 
-/** Map text-node mutation over every relevant part of a DOCX or PPTX archive. */
+/**
+ * Map text-node mutation over every relevant part of a DOCX or PPTX archive.
+ *
+ * @param ctx - Document payload to mutate.
+ * @param verb - Operation name used in failures.
+ * @param mutateXml - Transformation applied to each relevant XML part.
+ * @returns The rebuilt document payload.
+ */
 const mutateOoxmlText = async (
   ctx: StepContext,
   verb: string,
@@ -147,6 +161,11 @@ const ODF_MIMES: ReadonlySet<string> = new Set([MIME.ODT, MIME.ODS, MIME.ODP])
 /**
  * Replace matches inside the text nodes of ODF `content.xml`, aggregating per paragraph so
  * patterns spanning `<text:span>` formatting splits still match.
+ *
+ * @param xml - ODF content XML to transform.
+ * @param pattern - Pattern to match against aggregated paragraph text.
+ * @param replacement - Replacement text for matches.
+ * @returns Updated XML and the number of matches.
  */
 const replaceTextInContentXml = (
   xml: string,
@@ -185,7 +204,14 @@ const replaceTextInContentXml = (
   return { xml: result, matchCount: totalMatches }
 }
 
-/** Map a `content.xml` mutation over an ODF container (ODT/ODS/ODP). */
+/**
+ * Map a `content.xml` mutation over an ODF container (ODT/ODS/ODP).
+ *
+ * @param ctx - Document payload to mutate.
+ * @param verb - Operation name used in failures.
+ * @param mutateXml - Transformation applied to the content XML.
+ * @returns The rebuilt ODF document payload.
+ */
 const mutateOdfText = async (
   ctx: StepContext,
   verb: string,
@@ -218,7 +244,14 @@ const mutateOdfText = async (
 export const PDF_REDACTION_WARNING =
   'PDF redaction applies visual annotations. Content streams are not modified. For full content-level redaction, convert to text first.'
 
-/** Visual page-level redaction: draw-over banner on matching pages + metadata strip. */
+/**
+ * Visual page-level redaction: draw-over banner on matching pages + metadata strip.
+ *
+ * @param ctx - Input PDF payload.
+ * @param verb - Operation name used in failures.
+ * @param patterns - Patterns identifying pages to mark.
+ * @returns The visually redacted PDF payload.
+ */
 const redactPdf = async (
   ctx: StepContext,
   verb: string,
@@ -301,6 +334,9 @@ const redactPdf = async (
 /**
  * `redact` — format dispatch: text media → text path; DOCX/PPTX/ODF → in-place container
  * edit; PDF → visual redaction (draw-over + metadata strip — see {@link PDF_REDACTION_WARNING}).
+ *
+ * @param ctx - Input media and redaction patterns.
+ * @returns The redacted media in its original format.
  */
 export const docRedactStep: StepImpl = async (ctx) => {
   const mime = ctx.payload.mimeType.toLowerCase().split(';')[0].trim()
@@ -368,7 +404,12 @@ const sanitizeTextNodes = (xml: string, textTag: 'w:t' | 'a:t'): string =>
     }
   )
 
-/** `sanitize` — strip blocked control characters from text nodes / text media. */
+/**
+ * `sanitize` — strip blocked control characters from text nodes / text media.
+ *
+ * @param ctx - Document or text payload to sanitize.
+ * @returns The sanitized media payload.
+ */
 export const docSanitizeStep: StepImpl = async (ctx) => {
   const mime = ctx.payload.mimeType.toLowerCase().split(';')[0].trim()
   if (isTextual(mime)) {
@@ -391,7 +432,12 @@ const normalizeText = (text: string): string =>
     .replace(/\r/g, '\n')
     .replace(/[\t ]+$/gm, '')
 
-/** `normalize` — CRLF→LF + trailing-whitespace removal in text nodes / text media. */
+/**
+ * `normalize` — CRLF→LF + trailing-whitespace removal in text nodes / text media.
+ *
+ * @param ctx - Document or text payload to normalize.
+ * @returns The normalized media payload.
+ */
 export const docNormalizeStep: StepImpl = async (ctx) => {
   const mime = ctx.payload.mimeType.toLowerCase().split(';')[0].trim()
   if (isTextual(mime)) {
@@ -418,7 +464,12 @@ export const docNormalizeStep: StepImpl = async (ctx) => {
   /* unreachable */ throw new Error('unreachable')
 }
 
-/** `update_text` — anchor replacement; DOCX/PPTX/ODF in-place, TARGET_NOT_FOUND when absent. */
+/**
+ * `update_text` — anchor replacement; DOCX/PPTX/ODF in-place, TARGET_NOT_FOUND when absent.
+ *
+ * @param ctx - Input media and anchor replacement arguments.
+ * @returns The media with matching text updated.
+ */
 export const docUpdateTextStep: StepImpl = async (ctx) => {
   const mime = ctx.payload.mimeType.toLowerCase().split(';')[0].trim()
   if (isTextual(mime)) return textUpdateTextStep(ctx)
@@ -496,6 +547,9 @@ const EXT_MIME: Record<string, string> = {
 /**
  * `extract.assets` — enumerate embedded assets. OOXML/ODF archives are walked natively
  * (cross-env); PDF inputs use the pdfImages engine.
+ *
+ * @param ctx - Input document, requested asset types, and engines.
+ * @returns The extracted embedded asset payloads.
  */
 export const extractAssetsStep: StepImpl = async (ctx) => {
   const verb = 'extract assets'
@@ -580,7 +634,12 @@ export const extractAssetsStep: StepImpl = async (ctx) => {
 
 // ── convert ──────────────────────────────────────────────────────────────────
 
-/** `convert` — dispatch through the engine registry (direct edge or computed path). */
+/**
+ * `convert` — dispatch through the engine registry (direct edge or computed path).
+ *
+ * @param ctx - Input media, target format, and configured engines.
+ * @returns The converted media output.
+ */
 export const convertStep: StepImpl = async (ctx) => {
   const verb = 'convert'
   const to = argOf<string>(ctx.step, 'to') as string

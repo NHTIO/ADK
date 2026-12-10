@@ -201,6 +201,9 @@ export const rawDiff = async (
  * Compare two node definitions structurally and return the changed field paths with before/after
  * values. A node's `id` and `phase` are compared too, but only definition changes are reported as
  * field paths; a changed `phase` is reported under the `phase` path.
+ * @param a - Earlier node.
+ * @param b - Later node.
+ * @returns Changed paths with their prior and current values.
  */
 const diffNode = (
   a: PlanNode,
@@ -244,6 +247,9 @@ const diffNode = (
 /**
  * Whether two edges are the same edge — same id, endpoints and handle. An edge whose endpoints or
  * handle changed is treated as removed-then-added, since its identity is its id.
+ * @param a - Earlier edge.
+ * @param b - Later edge.
+ * @returns Whether endpoints and handle are unchanged.
  */
 const sameEdge = (a: PlanEdge, b: PlanEdge): boolean =>
   a.from === b.from && a.to === b.to && a.handle === b.handle

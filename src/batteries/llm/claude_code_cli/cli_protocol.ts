@@ -84,6 +84,9 @@ export type ClaudeStreamJsonLine =
  * Parse one already-newline-split `claude --output-format stream-json` line. Returns `undefined`
  * for anything that fails to parse as JSON or does not match a recognized `type` — the caller
  * (`wrapper.ts`) treats an `undefined` result as a non-fatal `log` event at `trace`, never throws.
+ *
+ * @param raw - One newline-split CLI output line.
+ * @returns The recognized stream event, or undefined for invalid or unknown input.
  */
 export const parseClaudeStreamJsonLine = (raw: string): ClaudeStreamJsonLine | undefined => {
   const trimmed = raw.trim()
@@ -110,6 +113,9 @@ export const parseClaudeStreamJsonLine = (raw: string): ClaudeStreamJsonLine | u
  * Extract the plain-text delta from a `stream_event` line's content-block delta, or `undefined`
  * if this particular stream_event carries no text delta (e.g. a tool-call-argument delta, which
  * this battery does not surface as message text).
+ *
+ * @param line - Stream event to inspect.
+ * @returns Its text delta, or undefined when it carries another event type.
  */
 export const extractStreamEventTextDelta = (line: ClaudeStreamEventLine): string | undefined => {
   const delta = line.event?.delta
@@ -118,7 +124,12 @@ export const extractStreamEventTextDelta = (line: ClaudeStreamEventLine): string
   return undefined
 }
 
-/** Extract the concatenated plain text from a complete (non-streamed) assistant/user message line. */
+/**
+ * Extract the concatenated plain text from a complete (non-streamed) assistant/user message line.
+ *
+ * @param line - Complete CLI message to inspect.
+ * @returns Concatenated text blocks, or an empty string when none are present.
+ */
 export const extractMessageText = (line: ClaudeMessageLine): string => {
   const blocks = line.message?.content
   if (!Array.isArray(blocks)) return ''

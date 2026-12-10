@@ -56,7 +56,11 @@ const currentPlatform = (): SandboxPlatform =>
     ? process.platform
     : 'browser'
 
-/** Run the once-only, fail-closed environment gauntlet used by `createSandbox()`. */
+/**
+ * Run the once-only, fail-closed environment gauntlet used by `createSandbox()`.
+ * @param options - Backend and fallback admission settings.
+ * @returns The frozen preflight decision and dependency warnings.
+ */
 export const preflightSandbox = async (options: PreflightOptions): Promise<SandboxPreflight> => {
   const platform = options.platform ?? currentPlatform()
   if (platform === 'win32') {
@@ -99,7 +103,11 @@ export const preflightSandbox = async (options: PreflightOptions): Promise<Sandb
 /** Compatibility alias for the construction-site call in WP-A1. */
 export const runSandboxPreflight = preflightSandbox
 
-/** Probe spawning after policy admission, rather than as part of preflight. */
+/**
+ * Probe spawning after policy admission, rather than as part of preflight.
+ * @param enforcer - Enforcer used to spawn the probe command.
+ * @param policy - Sandbox policy applied to the invocation.
+ */
 export const probeSandboxSpawn = async (
   enforcer: SandboxPolicyEnforcer,
   policy: SandboxPolicy

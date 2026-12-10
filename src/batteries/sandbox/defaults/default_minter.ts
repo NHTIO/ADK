@@ -39,7 +39,10 @@ export class DefaultArtifactMinter implements ArtifactMinter {
     this.#formats = [...builtInFormats, ...formats]
   }
 
-  /** Return format metadata without invoking any constructor thunk. */
+  /**
+   * Return format metadata without invoking any constructor thunk.
+   * @returns Copies of the registered format metadata.
+   */
   async formats(): Promise<ArtifactFormat[]> {
     return this.#formats.map((format) => ({
       ...format,
@@ -48,7 +51,11 @@ export class DefaultArtifactMinter implements ArtifactMinter {
     }))
   }
 
-  /** Resolve the constructor for a MIME type; unknown types use the base artifact. */
+  /**
+   * Resolve the constructor for a MIME type; unknown types use the base artifact.
+   * @param mime - MIME type matched against registered formats; parameters are ignored.
+   * @returns The matching artifact constructor, or the base constructor on failure.
+   */
   async constructorForMime(mime: string | undefined): Promise<SpooledArtifactConstructor> {
     const normalized = mime?.toLowerCase().split(';')[0].trim()
     const format = this.#formats.find((entry) =>
@@ -63,7 +70,12 @@ export class DefaultArtifactMinter implements ArtifactMinter {
     }
   }
 
-  /** Resolve the constructor from a MIME type, then an extension, without validating content. */
+  /**
+   * Resolve the constructor from a MIME type, then an extension, without validating content.
+   * @param path - Filename whose extension is used when no MIME type is supplied.
+   * @param mime - Explicit MIME type taking precedence over the extension.
+   * @returns The selected artifact constructor, falling back to the base constructor.
+   */
   async constructorForPath(path: string, mime?: string): Promise<SpooledArtifactConstructor> {
     const detected =
       mime ?? (await extensionMimeResolver({ path, peek: async () => new Uint8Array(0) }))
@@ -74,11 +86,21 @@ export class DefaultArtifactMinter implements ArtifactMinter {
 /** The shared default registry. Its format thunks remain lazy until selected. */
 export const defaultArtifactMinter = new DefaultArtifactMinter()
 
-/** Select the default artifact constructor for a path. */
+/**
+ * Select the default artifact constructor for a path.
+ * @param path - Filename used to infer a MIME type when none is supplied.
+ * @param mime - Explicit MIME type taking precedence over the extension.
+ * @returns The default registry's selected artifact constructor.
+ */
 export const artifactConstructorForPath = (path: string, mime?: string) =>
   defaultArtifactMinter.constructorForPath(path, mime)
 
-/** Select a constructor from a caller-provided minter, never throwing on bad metadata. */
+/**
+ * Select a constructor from a caller-provided minter, never throwing on bad metadata.
+ * @param minter - Registry supplying format metadata and lazy constructors.
+ * @param mime - MIME type matched against the registry's formats.
+ * @returns The matching constructor, or the base constructor if resolution fails.
+ */
 export const constructorFromMinter = async (
   minter: ArtifactMinter,
   mime: string | undefined

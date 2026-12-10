@@ -23,6 +23,10 @@ export const guestRuntimeSchema = validator
     return helpers.error('any.invalid')
   })
 
-/** Structural guard. */
+/**
+ * Structural guard.
+ * @param value - Candidate runtime checked for a spawn method.
+ * @returns Whether the candidate has a callable spawn method.
+ */
 export const implementsGuestRuntime = (value: unknown): value is GuestRuntime =>
   passesSchema(guestRuntimeSchema, value)

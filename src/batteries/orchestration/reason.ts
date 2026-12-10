@@ -21,7 +21,10 @@ import type { Schema } from '@nhtio/validation'
 import type { PromptPart, EncodableValue, NodeRef } from './types'
 
 /** Narrow a `PromptPart` to its `NodeRef` member. The encoding class is the real `NodeRef`
- *  implementation; the types module declares it structurally. */
+ *  implementation; the types module declares it structurally.
+ * @param v - Prompt part candidate to inspect.
+ * @returns Whether the candidate is a node reference.
+ */
 const isNodeRef = (v: unknown): v is NodeRef => NodeRefClass.isNodeRef(v)
 
 /**

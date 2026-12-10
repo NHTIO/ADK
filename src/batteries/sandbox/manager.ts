@@ -153,12 +153,20 @@ const json = (value: unknown): string => JSON.stringify(value)
 /**
  * Conservative list inclusion. Globs which are not lexically identical are deliberately
  * undecidable and therefore fail closed. This is a sufficient test, not a complete relation.
+ * @param small - Candidate subset of rule strings.
+ * @param large - Rule strings that must contain every candidate.
+ * @returns Whether every candidate appears literally in the larger list.
  */
 const subset = (small: readonly string[], large: readonly string[]): boolean =>
   small.every((item) => large.includes(item))
 const same = (a: unknown, b: unknown): boolean => json(a) === json(b)
 
-/** Compare a requested (admission) derived policy with the live one: requested ⊆ live. */
+/**
+ * Compare a requested (admission) derived policy with the live one: requested ⊆ live.
+ * @param ours - Requested derived policy.
+ * @param live - Live derived policy used as the admission baseline.
+ * @returns Whether the requested policy is admitted by the live policy.
+ */
 const admission = (ours: DerivedRules, live: DerivedRules): boolean => {
   if (!same(ours.matcher, live.matcher) || !same(ours.mandatoryDeny, live.mandatoryDeny))
     return false
@@ -176,7 +184,12 @@ const admission = (ours: DerivedRules, live: DerivedRules): boolean => {
   )
 }
 
-/** Compare a live snapshot with the admission baseline: widening is drift. */
+/**
+ * Compare a live snapshot with the admission baseline: widening is drift.
+ * @param baseline - Derived policy captured at admission.
+ * @param live - Current derived policy to check for widening.
+ * @returns The first drift reason, or undefined if no drift is detected.
+ */
 const drift = (baseline: DerivedRules, live: DerivedRules): string | undefined => {
   if (!same(baseline.matcher, live.matcher)) return 'matcher changed'
   if (!same(baseline.mandatoryDeny, live.mandatoryDeny)) return 'mandatory deny inputs changed'
@@ -229,6 +242,8 @@ const policyEffect = (policy: SandboxPolicy, template: DerivedRules): DerivedRul
 /**
  * Admit one process-global sandbox. Drift is detection, not prevention: SRT consults its
  * proxies per request, so a widening can affect an already-spawned child for its lifetime.
+ * @param options - Policy, enforcer and lifecycle configuration.
+ * @returns The admitted sandbox session handle.
  */
 export const createSandbox = async (options: CreateSandboxOptions): Promise<SandboxHandle> => {
   const sink =

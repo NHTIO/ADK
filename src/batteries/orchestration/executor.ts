@@ -99,7 +99,12 @@ interface FiredEdge {
   edge: PlanEdge
 }
 
-/** The canonical table key for a node on a branch. Always built via `branchKey`. */
+/**
+ * The canonical table key for a node on a branch. Always built via `branchKey`.
+ * @param nodeId - Producing node identifier.
+ * @param branchId - Execution route of the node.
+ * @returns Canonical branch-local table key.
+ */
 const tableKey = (nodeId: string, branchId: BranchId): string => `${nodeId}:${branchKey(branchId)}`
 
 /** Fully-resolved execution dependencies. */
@@ -379,7 +384,13 @@ export async function executePlan(
   return foldRun(await store.readRunEvents(planId, runId))
 }
 
-/** Append the terminal run events (`run_interrupted` when a cause is supplied, then `run_settled`). */
+/**
+ * Append the terminal run events (`run_interrupted` when a cause is supplied, then `run_settled`).
+ * @param ctx - Executor context containing the run store.
+ * @param r - Terminal result to record.
+ * @param r.outcome - Final run outcome.
+ * @param r.cause - Optional interruption cause.
+ */
 async function finish(
   ctx: ExecutorContext,
   r: { outcome: 'completed' | 'halted' | 'aborted'; cause?: InterruptionCauseType }
@@ -418,7 +429,14 @@ async function appendJoinParked(ctx: ExecutorContext, queue: RunFrame[]): Promis
   ])
 }
 
-/** Append `node_settled` + every `edge_taken` + the new `frontier_snapshot` as one batch. */
+/**
+ * Append `node_settled` + every `edge_taken` + the new `frontier_snapshot` as one batch.
+ * @param ctx - Executor context containing the run store.
+ * @param current - Settled frame.
+ * @param outcome - Node outcome to record.
+ * @param successors - Fired edges and their successor frames.
+ * @param queue - Pending work to persist in the frontier.
+ */
 async function appendSettledBatch(
   ctx: ExecutorContext,
   current: RunFrame,
@@ -449,25 +467,42 @@ async function appendSettledBatch(
   await ctx.store.appendRunEvents(ctx.planId, ctx.runId, events)
 }
 
-/** Count node settlements present in an existing log (a resume's step budget start). */
+/**
+ * Count node settlements present in an existing log (a resume's step budget start).
+ * @param events - Existing run events.
+ * @returns Number of node settlements.
+ */
 function countSettled(events: RunEvent[]): number {
   let n = 0
   for (const e of events) if (e.kind === 'node_settled') n++
   return n
 }
 
-/** Whether the log already contains a settlement for the given frame. */
+/**
+ * Whether the log already contains a settlement for the given frame.
+ * @param events - Existing run events.
+ * @param frame - Frame to find.
+ * @returns Whether that frame has settled.
+ */
 function frameSettled(events: RunEvent[], frame: FrameRef): boolean {
   const key = frameIdentity(frame)
   return events.some((e) => e.kind === 'node_settled' && frameIdentity(e.frame) === key)
 }
 
-/** Stable identity of a frame across the walk (node + route). */
+/**
+ * Stable identity of a frame across the walk (node + route).
+ * @param frame - Frame to identify.
+ * @returns Canonical node and route key.
+ */
 function frameIdentity(frame: FrameRef): string {
   return tableKey(frame.nodeId, frame.branchId)
 }
 
-/** The settled `NodeOutput` a frame carries after a successful execution. */
+/**
+ * The settled `NodeOutput` a frame carries after a successful execution.
+ * @param current - Executed frame and its output table.
+ * @returns Current output, or an empty output on its branch.
+ */
 function currentOutput(current: RunFrame): NodeOutput {
   return (
     current.outputs.get(tableKey(current.frame.nodeId, current.frame.branchId)) ?? {
@@ -477,7 +512,11 @@ function currentOutput(current: RunFrame): NodeOutput {
   )
 }
 
-/** Resolve per-run deps, supplying a safe default for anything missing. */
+/**
+ * Resolve per-run deps, supplying a safe default for anything missing.
+ * @param options - Run options containing optional dependencies.
+ * @returns Resolved invocation, reasoning, and evaluator dependencies.
+ */
 function resolveDeps(options: RunOptions): ResolvedDeps {
   const invokeCall: CallInvokerFn =
     options.invokeCall ?? (() => Promise.reject(new Error('no invokeCall provided')))
@@ -486,7 +525,11 @@ function resolveDeps(options: RunOptions): ResolvedDeps {
   return { invokeCall, reason, evaluators: options.evaluators ?? [] }
 }
 
-/** Validate external input against the entry node's declared fields. */
+/**
+ * Validate external input against the entry node's declared fields.
+ * @param input - External input supplied for the run.
+ * @param fields - Required entry field declarations.
+ */
 function validateInput(
   input: Record<string, EncodableValue>,
   fields: readonly DeclaredField[]
@@ -498,12 +541,21 @@ function validateInput(
   }
 }
 
-/** Look up the plan's evaluator cell by id. */
+/**
+ * Look up the plan's evaluator cell by id.
+ * @param deps - Resolved execution dependencies.
+ * @param id - Evaluator identifier to find.
+ * @returns Matching evaluator, if registered.
+ */
 function evaluatorById(deps: ResolvedDeps, id: string): PredicateEvaluator | undefined {
   return deps.evaluators.find((e) => e.id === id)
 }
 
-/** Execute a single node according to its kind, mutating the frame's tables. */
+/**
+ * Execute a single node according to its kind, mutating the frame's tables.
+ * @param ctx - Execution context and dependencies.
+ * @param current - Frame whose node is executed.
+ */
 async function executeNode(ctx: ExecutorContext, current: RunFrame): Promise<void> {
   const node = nodeById(ctx.plan, current.frame.nodeId)
   if (!node) throw new Error(`unknown node "${current.frame.nodeId}"`)
@@ -618,7 +670,13 @@ interface SelectDef {
   evaluator: string
 }
 
-/** Write a frame's branch-local output under its canonical key. */
+/**
+ * Write a frame's branch-local output under its canonical key.
+ * @param current - Frame whose output table is updated.
+ * @param item - Output items or a single JSON payload.
+ * @param item.items - Explicit output items, if supplied.
+ * @param item.json - Single JSON payload used when items are absent.
+ */
 function setOutput(
   current: RunFrame,
   item: { items?: OutputItem[]; json?: Record<string, EncodableValue> }
@@ -631,7 +689,12 @@ function setOutput(
   current.outputs = outputs
 }
 
-/** Store a call's result respecting the ToolResult narrowing rules. */
+/**
+ * Store a call's result respecting the ToolResult narrowing rules.
+ * @param current - Frame whose tables receive the result.
+ * @param result - Returned tool value or artifact.
+ * @param fields - Declared output fields for the call.
+ */
 function settleCallResult(
   current: RunFrame,
   result: unknown,
@@ -668,7 +731,11 @@ function settleCallResult(
   throw new Error(`node "${current.frame.nodeId}" returned an unsupported result shape`)
 }
 
-/** Structural `SpooledArtifactLike` guard. */
+/**
+ * Structural `SpooledArtifactLike` guard.
+ * @param v - Tool result to inspect.
+ * @returns Artifact-like value, or undefined if not recognized.
+ */
 function instanceOfArtifact(v: unknown): SpooledArtifactLike | undefined {
   if (isInstanceOf<SpooledArtifactLike>(v, 'SpooledArtifactLike')) return v
   if (isObject(v) && typeof v.constructor === 'function') {
@@ -705,7 +772,12 @@ function resolveArtifact(frame: RunFrame, ref: NodeRef): SpooledArtifactLike | u
   return undefined
 }
 
-/** Resolve a `NodeRef` against a frame's branch-local tables. */
+/**
+ * Resolve a `NodeRef` against a frame's branch-local tables.
+ * @param frame - Frame holding branch-local outputs.
+ * @param ref - Reference selecting a node output and path.
+ * @returns Selected value, or undefined when unavailable.
+ */
 function resolveRef(frame: RunFrame, ref: NodeRef): unknown {
   let output: NodeOutput | undefined
   if (ref.branchId) {
@@ -729,7 +801,12 @@ function resolveRef(frame: RunFrame, ref: NodeRef): unknown {
   return ref.path ? readPath(base, ref.path) : base
 }
 
-/** Resolve an `ArgValue` (which may contain `NodeRef`s) to a plain encodable. */
+/**
+ * Resolve an `ArgValue` (which may contain `NodeRef`s) to a plain encodable.
+ * @param frame - Frame holding referenced outputs.
+ * @param value - Argument value to resolve recursively.
+ * @returns Argument with node references resolved.
+ */
 function resolveArg(frame: RunFrame, value: ArgValue): unknown {
   if (NodeRefClass.isNodeRef(value)) return resolveRef(frame, value)
   if (Array.isArray(value)) return value.map((v) => resolveArg(frame, v as ArgValue))
@@ -864,7 +941,12 @@ function joinBarrier(ctx: ExecutorContext, current: RunFrame): void {
   }
 }
 
-/** The source node of an edge id, for a join item's `from` provenance. */
+/**
+ * The source node of an edge id, for a join item's `from` provenance.
+ * @param ctx - Executor context holding the plan.
+ * @param edgeId - Edge identifier to locate.
+ * @returns Source node identifier, if found.
+ */
 function sourceOfEdge(ctx: ExecutorContext, edgeId: string): string | undefined {
   return ctx.plan.edges.find((e) => e.id === edgeId)?.from
 }
@@ -925,7 +1007,12 @@ function correlationKey(
   return `${joinId}@${branchKey({ segments: truncateAtFork(ctx, branch, fork) })}`
 }
 
-/** Which success-path edges fire for a settled node. */
+/**
+ * Which success-path edges fire for a settled node.
+ * @param ctx - Executor context holding the plan.
+ * @param current - Settled frame and its verdict.
+ * @returns Fired edges with derived successor frames.
+ */
 function fireSuccess(ctx: ExecutorContext, current: RunFrame): FiredEdge[] {
   const kind = current.frame.kind
   const edges = outgoing(ctx.plan, current.frame.nodeId)
@@ -952,7 +1039,13 @@ function fireSuccess(ctx: ExecutorContext, current: RunFrame): FiredEdge[] {
   return result
 }
 
-/** Whether a non-error, non-default handle fires for the given success verdict. */
+/**
+ * Whether a non-error, non-default handle fires for the given success verdict.
+ * @param kind - Kind of the settled node.
+ * @param handle - Outgoing edge handle to test.
+ * @param current - Frame carrying the predicate verdict.
+ * @returns Whether the handle fires.
+ */
 function firesOnSuccess(kind: PlanNodeKind, handle: EdgeHandle, current: RunFrame): boolean {
   // entry/call/reason/transform/join: only a success-path `always` fires.
   if (kind !== 'branch' && kind !== 'select') {
@@ -971,7 +1064,13 @@ function firesOnSuccess(kind: PlanNodeKind, handle: EdgeHandle, current: RunFram
   return false
 }
 
-/** Derive the successor frame for a fired edge, cloning branch-local tables. */
+/**
+ * Derive the successor frame for a fired edge, cloning branch-local tables.
+ * @param ctx - Executor context holding the plan.
+ * @param current - Source frame.
+ * @param edge - Fired edge to follow.
+ * @returns Edge paired with its successor frame.
+ */
 function deriveTarget(ctx: ExecutorContext, current: RunFrame, edge: PlanEdge): FiredEdge {
   const targetNode = nodeById(ctx.plan, edge.to)
   const branchId: BranchId = { segments: [...current.frame.branchId.segments, { edge: edge.id }] }
@@ -990,7 +1089,11 @@ function deriveTarget(ctx: ExecutorContext, current: RunFrame, edge: PlanEdge): 
   return { to, edge }
 }
 
-/** Serialise an unknown value for a `value`-emitting transform field. */
+/**
+ * Serialise an unknown value for a `value`-emitting transform field.
+ * @param v - Transform result to serialize.
+ * @returns Human-readable serialized value.
+ */
 function defaultSerialise(v: unknown): string {
   if (typeof v === 'string') return v
   if (v === undefined) return '(undefined)'

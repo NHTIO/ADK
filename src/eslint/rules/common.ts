@@ -57,6 +57,8 @@ const TRANSPARENT_WRAPPER_TYPES: ReadonlySet<string> = new Set([
  * lint modules — a battery may not import this untagged module, see CONTRIBUTING's barrel rule)
  * unwraps an argument or property value with this before testing its node type, so a wrapped
  * literal is inspected exactly like a bare one.
+ * @param node Expression node to unwrap.
+ * @returns The underlying node after transparent wrappers are removed.
  */
 export const unwrapExpression = (node: TSESTree.Node): TSESTree.Node => {
   let current = node
@@ -99,6 +101,8 @@ export type ImportBindings = ReadonlyMap<string, NameBinding>
  * ESLint walks the AST depth-first, so a call can lexically precede its own import statement. A
  * later import of the same local name overwrites the earlier one; imports in one scope cannot
  * legally collide, so this only ever resolves a genuine redeclaration.
+ * @param ast Program whose imports are collected.
+ * @returns Import bindings indexed by local name.
  */
 export const collectImportBindings = (ast: TSESTree.Program): ImportBindings => {
   const bindings = new Map<string, NameBinding>()
@@ -173,6 +177,9 @@ export interface ResolvedCalleeName {
  * own binding policies. An import of the name from a foreign module resolves with `imported: true,
  * fromAdk: false` — "provably not ours", a different answer from "unknown", and the policies keep
  * the two apart.
+ * @param bindings Import bindings collected from the program.
+ * @param callee Callee expression to resolve.
+ * @returns The resolved name and binding metadata, or null for unsupported expressions.
  */
 export const resolveCalleeName = (
   bindings: ImportBindings,
@@ -242,6 +249,8 @@ const memberPropertyName = (node: TSESTree.MemberExpression): string | undefined
  * provider SDK constructors and `…create()` calls whose receiver chain passes through
  * `chat`/`completions`/`messages`/`responses`, plus a small set of generate* methods. Deliberately
  * conservative — the goal is to catch the obvious footgun, not to be exhaustive.
+ * @param node AST node to inspect.
+ * @returns Whether it resembles a known provider invocation.
  */
 export const isLlmCall = (node: TSESTree.Node): boolean => {
   if (node.type === 'NewExpression') {
@@ -267,6 +276,8 @@ export const isLlmCall = (node: TSESTree.Node): boolean => {
  * Walks the descendants of a function body (NOT crossing into nested function scopes) and invokes
  * `visit` for every node, so a rule can scan a handler/middleware body for a pattern while ignoring
  * inner closures (e.g. a `new TurnRunner` sub-agent's own callbacks).
+ * @param body Root of the function body to walk.
+ * @param visit Callback invoked for each visited node.
  */
 export const walkBodySkippingNestedFunctions = (
   body: TSESTree.Node,
@@ -323,6 +334,8 @@ const isSubAgentEntry = (node: TSESTree.Node): boolean => {
  * True when the function body runs a scoped sub-agent — either `new TurnRunner(...)` or
  * `DispatchRunner.dispatch(...)` — the documented escape hatch that exempts a tool handler from
  * {@link isLlmCall} flagging.
+ * @param body Function body to search for sub-agent entry points.
+ * @returns Whether a scoped sub-agent entry point occurs in the body.
  */
 export const runsSubAgent = (body: TSESTree.Node): boolean => {
   let found = false

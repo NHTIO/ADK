@@ -115,6 +115,9 @@ export interface CouchbaseVectorStoreOptions extends BaseVectorStoreOptions {
   }
 }
 
+/**
+ * Vector store backed by Couchbase Enterprise, using FTS for vector candidates and KV for records.
+ */
 export class CouchbaseVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -149,7 +152,10 @@ export class CouchbaseVectorStore extends BaseVectorStore {
     return `${this.#phys(collection)}_vec`
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

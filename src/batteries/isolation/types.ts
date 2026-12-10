@@ -101,9 +101,10 @@ export interface EventDescriptor<P = unknown> {
  * `(...args) => Promise<R>` facade method; the guest implementation returns (or resolves to) `R`
  * directly (or throws/rejects, crossing back as a rejected promise on the host).
  *
- * @typeParam A - The method's argument tuple, e.g. `[MyArgs]` or `[string, number]`.
- * @typeParam R - The method's resolved result type.
+ * @template A - The method's argument tuple, e.g. `[MyArgs]` or `[string, number]`.
+ * @template R - The method's resolved result type.
  * @param opts - See {@link MethodOptions}. `opts.signal` opts this method into abort-signal plumbing.
+ * @returns A method descriptor carrying the selected runtime options.
  */
 export const method = <A extends unknown[], R>(
   opts: MethodOptions = {}
@@ -119,9 +120,10 @@ export const method = <A extends unknown[], R>(
  * by deltas as they cross the wire); the guest implementation returns (or is called to produce) a
  * `ReadableStream<D>` or `AsyncIterable<D>`.
  *
- * @typeParam A - The stream's argument tuple.
- * @typeParam D - The type of each streamed delta/chunk.
+ * @template A - The stream's argument tuple.
+ * @template D - The type of each streamed delta/chunk.
  * @param opts - See {@link StreamOptions}.
+ * @returns A stream descriptor carrying the selected codec.
  */
 export const stream = <A extends unknown[], D>(
   opts: StreamOptions = {}
@@ -136,7 +138,8 @@ export const stream = <A extends unknown[], D>(
  * `service.on(channel, fn)`. Events are never implemented by the guest's per-method object (there is no
  * "handler" to provide) — they are purely an outbound notification channel.
  *
- * @typeParam P - The event payload type.
+ * @template P - The event payload type.
+ * @returns An event channel descriptor.
  */
 export const event = <P>(): EventDescriptor<P> => ({ kind: 'event' })
 
@@ -194,6 +197,9 @@ export interface IsolatedServiceSpec<
  * validating `defineIsolatedService` (exported from `validation.ts` and re-exported from this
  * battery's `index.ts` barrel) delegates to after it validates the input — call this directly only
  * from tests that intentionally want to bypass validation.
+ *
+ * @param input - Service name and optional descriptor maps.
+ * @returns The spec with omitted descriptor maps replaced by empty objects.
  */
 export const resolveIsolatedServiceSpec = <
   M extends MethodMap = Record<never, never>,

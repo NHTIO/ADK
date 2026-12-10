@@ -81,6 +81,7 @@ export interface McpBridge {
  * @param onToolCallRequest - Called with `(requestId, toolName, args)` for every `CallTool` the
  *   bridge accepts; the caller (`wrapper.ts`) forwards this as a `tool_call_request` `WrapperEvent`
  *   to the adapter and eventually calls `resolveToolCall` with the adapter's answer.
+ * @returns The running bridge and its tool registration and shutdown controls.
  */
 export const startMcpBridge = async (
   onToolCallRequest: (requestId: string, toolName: string, args: unknown) => void

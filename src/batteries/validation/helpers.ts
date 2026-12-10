@@ -24,6 +24,9 @@ const getDotPath = (value: unknown, path: string): unknown => {
  * The write-side counterpart to {@link getDotPath} — a fallback repair must populate the exact
  * same nested location the evaluator reads, or the post-repair re-evaluation never clears.
  *
+ * @param target - Object whose nested value is updated.
+ * @param path - Dot-separated path to the value.
+ * @param value - Replacement value to write.
  * @remarks
  * Every intermediate object the path walks through is SHALLOW-CLONED before being written into,
  * even when it already exists — never mutated in place. A caller that only shallow-copies its own
@@ -93,6 +96,13 @@ const metadataAdvisory = (
 /**
  * Route a finding to `blocking` or `advisories` per the rule's own severity.
  *
+ * @param result - Finding collections to update.
+ * @param result.blocking - Blocking violations collected so far.
+ * @param result.advisories - Advisory findings collected so far.
+ * @param rule - Rule responsible for the finding.
+ * @param profile - Profile containing the rule.
+ * @param entries - Timeline entries involved in the finding.
+ * @param detail - Human-readable explanation of the finding.
  * @remarks
  * Omitted severity means ADVISORY for every rule type. See {@link OrderRule.severity} for why:
  * a live audit found 16 of 17 rules blocked turn state their own vendor accepts, so the catalog
@@ -215,6 +225,8 @@ export const buildOrderingTimeline = (
  *
  * @param timeline - Stable primitive timeline to inspect.
  * @param profile - Declarative rules and reporting identity.
+ * @param context - Optional request context for tool-dependent rules.
+ * @param context.tools - Tools declared by the request.
  * @returns Blocking violations and non-blocking advisory findings.
  * @remarks Preservation is intentionally skipped: its previous snapshot belongs in middleware,
  * where the long-lived dispatch context exists; keeping this evaluator pure prevents hidden state.

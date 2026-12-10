@@ -102,14 +102,24 @@ export interface MediaOp {
 
 // ── guards ───────────────────────────────────────────────────────────────────
 
-/** `true` when `value` is a {@link RegExpRef}. */
+/**
+ * Check whether a value is a {@link RegExpRef}.
+ *
+ * @param value - Candidate regex reference.
+ * @returns Whether the value has exactly a source and flags.
+ */
 export const isRegExpRef = (value: unknown): value is RegExpRef => {
   if (!isObject(value)) return false
   const v = value as Record<string, unknown>
   return typeof v.source === 'string' && typeof v.flags === 'string' && Object.keys(v).length === 2
 }
 
-/** `true` when `value` is a {@link MediaRef}. */
+/**
+ * Check whether a value is a {@link MediaRef}.
+ *
+ * @param value - Candidate media reference.
+ * @returns Whether the value has a recognized reference shape.
+ */
 export const isMediaRef = (value: unknown): value is MediaRef => {
   if (!isObject(value)) return false
   const v = value as MediaRef
@@ -128,6 +138,9 @@ const LEXES_AS_OTHER = /^(?:\d+(?:-\d+)?|\d+\.\d+|true|false|@.*)$/
 /**
  * The frozen quoting predicate: quote any string that is empty, would lex as a number, range,
  * boolean, or `@id` token, starts with `/`, or contains a character outside `[A-Za-z0-9_]`.
+ *
+ * @param s - String argument to render.
+ * @returns A safely quoted or bare pipe value.
  */
 const renderString = (s: string): string => {
   if (s.length === 0 || !BAREWORD.test(s) || LEXES_AS_OTHER.test(s) || s.startsWith('/')) {
@@ -136,10 +149,20 @@ const renderString = (s: string): string => {
   return s
 }
 
-/** Canonicalize regex flags: validate against JS flags and sort. */
+/**
+ * Canonicalize regex flags by sorting them.
+ *
+ * @param flags - Regex flag characters.
+ * @returns The flags in canonical order.
+ */
 export const canonicalFlags = (flags: string): string => Array.from(flags).sort().join('')
 
-/** Render a {@link RegExpRef} back to a pipe regex literal, re-escaping bare slashes. */
+/**
+ * Render a {@link RegExpRef} back to a pipe regex literal, re-escaping bare slashes.
+ *
+ * @param ref - Regex source and flags to render.
+ * @returns The escaped pipe regex literal.
+ */
 const renderRegExp = (ref: RegExpRef): string => {
   const source = ref.source.length === 0 ? '(?:)' : ref.source
   // Escape bare `/` that are not already escaped and not inside a character class.
@@ -166,6 +189,9 @@ const renderRegExp = (ref: RegExpRef): string => {
 /**
  * Compress maximal ascending consecutive runs in a number list to `a-b` range tokens.
  * Order-preserving and lossless on the array; never sorts or dedupes.
+ *
+ * @param nums - Numbers in their original order.
+ * @returns A comma-separated list with consecutive runs compressed.
  */
 const renderNumberList = (nums: number[]): string => {
   const parts: string[] = []

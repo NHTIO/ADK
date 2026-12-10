@@ -163,6 +163,8 @@ export class ArtifactTool extends Tool {
   }
 
   /**
+   * Creates a validated artifact-query tool.
+   *
    * @param raw - Raw tool input validated against {@link ArtifactTool.schema}.
    *
    * @throws {@link @nhtio/adk!E_INVALID_INITIAL_TOOL_VALUE} when `raw` does not satisfy

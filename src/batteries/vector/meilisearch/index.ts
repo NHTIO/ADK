@@ -49,6 +49,9 @@ const getMeilisearch = async () => {
   }
 }
 
+/**
+ * Vector store backed by Meilisearch indexes with user-provided embeddings and semantic search.
+ */
 export class MeilisearchVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -68,7 +71,10 @@ export class MeilisearchVectorStore extends BaseVectorStore {
     return this.options as MeilisearchVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

@@ -52,6 +52,9 @@ const getArango = async () => {
   }
 }
 
+/**
+ * Vector store backed by ArangoDB document collections and experimental vector indexes.
+ */
 export class ArangoDBVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -74,7 +77,10 @@ export class ArangoDBVectorStore extends BaseVectorStore {
     return this.options as ArangoDBVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

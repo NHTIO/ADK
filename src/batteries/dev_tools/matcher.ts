@@ -1,7 +1,15 @@
-/** Small, case-sensitive matcher for the dev-tools path grammar. */
+/**
+ * Small, case-sensitive matcher for the dev-tools path grammar.
+ * @param s - Candidate path pattern to test for a wildcard.
+ * @returns Whether the string contains a glob wildcard.
+ */
 export const isPattern = (s: string): boolean => s.includes('*')
 
-/** Validate and normalize one dev-tools path pattern. */
+/**
+ * Validate and normalize one dev-tools path pattern.
+ * @param input - User-supplied path pattern to validate.
+ * @returns Normalized slash-separated pattern.
+ */
 export const validatePattern = (input: string): string => {
   const parts = input.trim().replaceAll('\\', '/').split('/').filter(Boolean)
   for (const part of parts) {
@@ -40,7 +48,12 @@ const segment = (pattern: string, name: string): boolean => {
   return p === pattern.length
 }
 
-/** Match a normalized glob against a workspace-relative path. */
+/**
+ * Match a normalized glob against a workspace-relative path.
+ * @param pattern - Normalized glob pattern, including supported `*` and `**` segments.
+ * @param path - Workspace-relative path to test.
+ * @returns Whether the path matches the pattern.
+ */
 export const globMatches = (pattern: string, path: string): boolean => {
   const patterns = pattern.split('/')
   const paths = path.split('/')
@@ -57,11 +70,20 @@ export const globMatches = (pattern: string, path: string): boolean => {
   return go(0, 0)
 }
 
-/** Match either a literal path or a glob path. */
+/**
+ * Match either a literal path or a glob path.
+ * @param pattern - Literal path or normalized glob pattern.
+ * @param path - Workspace-relative path to test.
+ * @returns Whether the literal or glob matches the path.
+ */
 export const pathMatches = (pattern: string, path: string): boolean =>
   isPattern(pattern) ? globMatches(pattern, path) : pattern === path
 
-/** Return the extension after the final dot, excluding dot-leading names. */
+/**
+ * Return the extension after the final dot, excluding dot-leading names.
+ * @param path - File path whose final segment supplies the extension.
+ * @returns Lowercase extension without a leading dot, or an empty string.
+ */
 export const extensionOf = (path: string): string => {
   const name = path.split('/').pop() ?? ''
   const i = name.lastIndexOf('.')
@@ -99,7 +121,12 @@ const segmentOverlap = (a: string, b: string): boolean => {
   return false
 }
 
-/** Determine whether two normalized patterns have a common matching path. */
+/**
+ * Determine whether two normalized patterns have a common matching path.
+ * @param a - First normalized glob pattern.
+ * @param b - Second normalized glob pattern.
+ * @returns Whether any path can match both patterns.
+ */
 export const patternsOverlap = (a: string, b: string): boolean => {
   const aa = a.split('/')
   const bb = b.split('/')
@@ -118,7 +145,12 @@ export const patternsOverlap = (a: string, b: string): boolean => {
   return go(0, 0)
 }
 
-/** Determine whether a directory prefix can still contain a path matching a pattern. */
+/**
+ * Determine whether a directory prefix can still contain a path matching a pattern.
+ * @param pattern - Normalized glob pattern to check.
+ * @param prefix - Workspace-relative directory prefix already traversed.
+ * @returns Whether a matching path may occur below the prefix.
+ */
 export const patternCanContinue = (pattern: string, prefix: string): boolean => {
   const parts = pattern.split('/').filter(Boolean)
   const prefixParts = prefix.split('/').filter(Boolean)

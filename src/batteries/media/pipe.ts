@@ -64,7 +64,12 @@ interface Tok {
   col: number
 }
 
-/** Tokenize, skipping ws/comments, surfacing lexer errors as syntax exceptions. */
+/**
+ * Tokenize, skipping ws/comments, surfacing lexer errors as syntax exceptions.
+ *
+ * @param input - Pipe expression to tokenize.
+ * @returns Position-bearing tokens excluding whitespace and comments.
+ */
 const tokenize = (input: string): Tok[] => {
   lexer.reset(input)
   const out: Tok[] = []

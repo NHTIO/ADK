@@ -93,7 +93,12 @@ const extractXlsxText = async (ctx: StepContext): Promise<string> => {
   return lines.join('\n')
 }
 
-/** ODF content.xml → visible text (ported transformation order). */
+/**
+ * Extract visible text from ODF content.xml using the ported transformation order.
+ *
+ * @param xml - ODF content XML to strip and decode.
+ * @returns Normalized visible text.
+ */
 const extractOdfXmlText = (xml: string): string =>
   xml
     .replace(/<\/text:p>/g, '\n')
@@ -175,6 +180,9 @@ const runOcr = async (ctx: StepContext): Promise<string> => {
 /**
  * `extract.text` — full format dispatch. Routes by MIME, with OCR engine fallback for images
  * and force-OCR for any input via `ocr=force`.
+ *
+ * @param ctx - Media payload, OCR options, and configured engines.
+ * @returns Extracted text as data and text output.
  */
 export const extractTextDeepStep: StepImpl = async (ctx) => {
   const mime = ctx.payload.mimeType.toLowerCase().split(';')[0].trim()
@@ -220,7 +228,12 @@ export const extractTextDeepStep: StepImpl = async (ctx) => {
   /* unreachable */ throw new Error('unreachable')
 }
 
-/** `extract.metadata` — format-aware metadata (page counts, sheet/slide inventories). */
+/**
+ * `extract.metadata` — format-aware metadata (page counts, sheet/slide inventories).
+ *
+ * @param ctx - Media payload to inspect.
+ * @returns Basic and best-effort format-specific metadata.
+ */
 export const extractMetadataDeepStep: StepImpl = async (ctx) => {
   const mime = ctx.payload.mimeType.toLowerCase().split(';')[0].trim()
   const meta: Record<string, unknown> = {

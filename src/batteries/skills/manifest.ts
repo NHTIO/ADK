@@ -6,6 +6,8 @@ import { E_SKILL_MANIFEST_INVALID } from './exceptions'
  * Parse an agentskills.io-shaped SKILL.md for source authors. The manager's load path never calls
  * this helper: sources own descriptor and body authority. Malformed frontmatter degrades to an
  * empty object when it is not a delimited YAML block; malformed YAML is a manifest error.
+ * @param text - Complete SKILL.md source, including optional YAML frontmatter.
+ * @returns Allowed frontmatter fields and the remaining markdown body.
  */
 export const parseSkillMd = (
   text: string

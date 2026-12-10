@@ -130,7 +130,6 @@ const narrateThrow = (outcome: SandboxOutcome, refused = true): never => {
  *
  * @param operation - The translator call.
  * @param input - The model-supplied path, echoed back in the outcome.
- * @param reason - The `path-rejected` reason to narrate.
  * @returns The operation's result.
  */
 export const narratingPath = async <T>(

@@ -206,6 +206,7 @@ const forkIsolatedSpawnShapeSchema = validator
  * Validate the spawn-shape half of a {@link ForkIsolatedOptions} bag: exactly one of `modulePath` /
  * `spawn` must be present, and `forkOptions` may only accompany `modulePath`.
  *
+ * @param input - Options containing a module path or spawn resolver.
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} on failure.
  */
 const validateForkIsolatedOptions = (input: object): void => {
@@ -221,12 +222,20 @@ const validateForkIsolatedOptions = (input: object): void => {
 /** Structural check for whether the current process can host a `child_process`-backed transport at
  *  all (i.e. we are actually running under node, not e.g. a browser polyfill of parts of this module's
  *  imports). Mirrors `serve.ts`'s guest-side duck check, but on the HOST side: node's own `process`
- *  global always exposes `.pid`, which a browser/worker `globalThis.process` shim would not. */
+ *  global always exposes `.pid`, which a browser/worker `globalThis.process` shim would not.
+ *
+ * @returns Whether the Node process and fork function are available.
+ */
 const isNodeHost = (): boolean =>
   typeof globalThis.process?.pid === 'number' && typeof fork === 'function'
 
 /** Reason string threaded into `onCrash` when the child's `'exit'` fires unexpectedly (i.e. not during
- *  `terminate()`/`recycle()`). */
+ *  `terminate()`/`recycle()`).
+ *
+ * @param code - Exit status, if the child exited normally.
+ * @param signal - Signal that terminated the child, if any.
+ * @returns A human-readable exit reason.
+ */
 const exitReason = (code: number | null, signal: NodeJS.Signals | null): string =>
   signal
     ? `child process exited via signal ${signal}`
@@ -239,6 +248,9 @@ const exitReason = (code: number | null, signal: NodeJS.Signals | null): string 
  * own convention) without waiting for exit or imposing any grace period of its own (`host.ts` already
  * owns that via `disposeGraceMs`).
  *
+ * @param spec - Service spec passed to a custom child resolver.
+ * @param options - Fork or spawn configuration and host options.
+ * @returns A transport that spawns and monitors child processes.
  * @throws {@link @nhtio/adk/batteries/isolation!E_ISOLATION_UNSUPPORTED_ENV} when called outside node
  *   (no `process.pid` / no `child_process.fork`).
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} when `options` fails the
@@ -372,6 +384,9 @@ export const createChildProcessTransport = <S extends IsolatedServiceSpec>(
  * fork a guest module (or BYO-spawn one) and get back a ready-to-use {@link
  * @nhtio/adk/batteries/isolation!IsolatedService}.
  *
+ * @param spec - Service spec describing the guest facade.
+ * @param options - Child spawn configuration and host options.
+ * @returns An isolated service backed by a child process.
  * @throws {@link @nhtio/adk/batteries/isolation!E_ISOLATION_UNSUPPORTED_ENV} when called outside node.
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} when `options` fails the
  *   mutual-exclusivity check documented on {@link ForkIsolatedOptions}, or when `createIsolatedService`'s

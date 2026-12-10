@@ -67,6 +67,11 @@ export const sandboxedExecutor = (options: SandboxedExecutorOptions): BinaryExec
   },
 })
 
-/** Emit a bypass through the canonical sink for consumers that do not retain the adapter. */
+/**
+ * Emit a bypass through the canonical sink for consumers that do not retain the adapter.
+ * @param sink - Event sink that receives the report.
+ * @param command - Command associated with the report.
+ * @returns The result of emitting the bypass event.
+ */
 export const reportSandboxBypass = (sink: SandboxEventSink, command: string): void =>
   emitBypass(sink, command)

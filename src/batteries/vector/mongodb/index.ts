@@ -66,6 +66,9 @@ const getMongo = async () => {
 const similarity = (metric: DistanceMetric): string =>
   metric === 'euclidean' ? 'euclidean' : metric === 'dot' ? 'dotProduct' : 'cosine'
 
+/**
+ * Vector store backed by MongoDB Atlas Vector Search, with index visibility polling in strong mode.
+ */
 export class MongoDBVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -85,7 +88,10 @@ export class MongoDBVectorStore extends BaseVectorStore {
     return this.options as MongoDBVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

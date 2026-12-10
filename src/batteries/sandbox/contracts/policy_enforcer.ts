@@ -85,6 +85,10 @@ export const sandboxPolicyEnforcerSchema = validator
     return helpers.error('any.invalid')
   })
 
-/** Structural guard. */
+/**
+ * Structural guard.
+ * @param value - Candidate enforcer checked for its required policy methods.
+ * @returns Whether all required enforcer methods are callable.
+ */
 export const implementsSandboxPolicyEnforcer = (value: unknown): value is SandboxPolicyEnforcer =>
   passesSchema(sandboxPolicyEnforcerSchema, value)

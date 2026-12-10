@@ -47,14 +47,25 @@ export interface ValidateOptions {
   capabilities: CapabilityProbe
 }
 
-/** `true` when the deployment satisfies a verb's capability requirement. */
+/**
+ * Check whether the deployment satisfies a verb's capability requirement.
+ *
+ * @param capabilities - Configured engine capability probe.
+ * @param requires - Requirement declared by the verb.
+ * @returns Whether the requirement is satisfied.
+ */
 const satisfies = (capabilities: CapabilityProbe, requires: VerbRequirement): boolean => {
   if (requires.capability === 'mutate') return capabilities.hasMutate()
   if (requires.capability === 'edit') return capabilities.hasEdit?.(undefined, requires.op) ?? false
   return capabilities.hasConvert(requires.from, requires.to)
 }
 
-/** A human phrase for an unmet requirement, for the do-not-retry error. */
+/**
+ * Describe an unmet requirement for the do-not-retry error.
+ *
+ * @param requires - Capability requirement to describe.
+ * @returns A human-readable description of the missing engine.
+ */
 const requirementText = (requires: VerbRequirement): string => {
   if (requires.capability === 'mutate') return 'an engine that can mutate this media'
   if (requires.capability === 'edit') {
@@ -65,7 +76,12 @@ const requirementText = (requires: VerbRequirement): string => {
   return `an engine that can convert${from}${to}`
 }
 
-/** The folded verb forms available under a given capability configuration. */
+/**
+ * List folded verb forms available under a given capability configuration.
+ *
+ * @param capabilities - Configured engine capability probe.
+ * @returns Available verb names with separators folded to spaces.
+ */
 export const availableVerbs = (capabilities: CapabilityProbe): string[] => {
   const out: string[] = []
   for (const [id, spec] of VERB_INDEX) {
@@ -148,7 +164,16 @@ const exampleValue = (arg: VerbArgSpec): string => {
   }
 }
 
-/** Coerce + check one arg value against its spec. Returns the IR-final value. */
+/**
+ * Coerce and check one arg value against its spec.
+ *
+ * @param verb - Verb specification containing the argument schema.
+ * @param name - Argument name to validate.
+ * @param raw - Parsed argument value and quoting information.
+ * @param raw.value - Parsed argument value before coercion.
+ * @param raw.quoted - Whether the value was quoted in the source.
+ * @returns The validated, coerced intermediate-representation value.
+ */
 const checkArg = (
   verb: VerbSpec,
   name: string,

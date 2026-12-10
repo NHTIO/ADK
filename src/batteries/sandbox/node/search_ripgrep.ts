@@ -100,11 +100,21 @@ export const resolveMaxDepthArgv = (maxDepth: number | undefined): readonly stri
   return ['--max-depth', String(maxDepth)]
 }
 
-/** Stop yielding after `limit` items; `undefined` never stops. */
+/**
+ * Stop yielding after `limit` items; `undefined` never stops.
+ * @param shown - Number of results already yielded.
+ * @param limit - Maximum results, or undefined for no limit.
+ * @returns Whether another result may be yielded.
+ */
 const wantMore = (shown: number, limit: number | undefined): boolean =>
   limit === undefined || shown < limit
 
-/** Ripgrep backend. Both child pipes are drained immediately and concurrently. */
+/**
+ * Ripgrep backend. Both child pipes are drained immediately and concurrently.
+ * @param enforcer - Sandbox enforcer used to spawn ripgrep.
+ * @param policy - Sandbox policy applied to the invocation.
+ * @returns A search backend that runs ripgrep under the policy.
+ */
 export const createRipgrepSearch = (
   enforcer: SandboxPolicyEnforcer,
   policy: SandboxPolicy
@@ -169,6 +179,7 @@ export const createRipgrepSearch = (
   /**
    * Defence-in-depth check that this adapter only ever emits flags it declared.
    *
+   * @param argv - Arguments passed to the sandboxed command.
    * @remarks
    * Scans the WHOLE argv rather than a fixed index window: the previous `slice(1, 5)` silently depended
    * on argv layout, so adding or reordering an argument moved the window off the flags. It also stops at

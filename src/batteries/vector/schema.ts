@@ -30,7 +30,13 @@ export class CollectionBuilder {
   #vectorDef?: { dimensions: number; metric: DistanceMetric }
   #fields: CollectionFieldSpec[] = []
 
-  /** Declare the vector column's dimensionality and (optionally) its distance metric (default `'cosine'`). */
+  /**
+   * Declare the vector column's dimensionality and (optionally) its distance metric (default `'cosine'`).
+   * @param def - Vector dimensions and optional distance metric for the collection.
+   * @param def.dimensions - Number of dimensions in each vector.
+   * @param def.metric - Distance metric used to compare vectors.
+   * @returns This collection builder for chaining.
+   */
   vector(def: { dimensions: number; metric?: DistanceMetric }): this {
     this.#vectorDef = {
       dimensions: def.dimensions,
@@ -39,27 +45,47 @@ export class CollectionBuilder {
     return this
   }
 
-  /** Declare a string metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`. */
+  /**
+   * Declare a string metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`.
+   * @param name - Name assigned to the metadata field.
+   * @returns A chain for configuring the declared field.
+   */
   string(name: string): FieldChain {
     return this.#pushField(name, 'string')
   }
 
-  /** Declare an integer metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`. */
+  /**
+   * Declare an integer metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`.
+   * @param name - Name assigned to the metadata field.
+   * @returns A chain for configuring the declared field.
+   */
   integer(name: string): FieldChain {
     return this.#pushField(name, 'integer')
   }
 
-  /** Declare a number metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`. */
+  /**
+   * Declare a number metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`.
+   * @param name - Name assigned to the metadata field.
+   * @returns A chain for configuring the declared field.
+   */
   number(name: string): FieldChain {
     return this.#pushField(name, 'number')
   }
 
-  /** Declare a boolean metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`. */
+  /**
+   * Declare a boolean metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`.
+   * @param name - Name assigned to the metadata field.
+   * @returns A chain for configuring the declared field.
+   */
   boolean(name: string): FieldChain {
     return this.#pushField(name, 'boolean')
   }
 
-  /** Declare a JSON metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`. */
+  /**
+   * Declare a JSON metadata field; returns a {@link FieldChain} for `.index()`/`.nullable()`.
+   * @param name - Name assigned to the metadata field.
+   * @returns A chain for configuring the declared field.
+   */
   json(name: string): FieldChain {
     return this.#pushField(name, 'json')
   }
@@ -78,6 +104,8 @@ export class CollectionBuilder {
   /**
    * Compile the accumulated definition into a {@link CollectionSpec}.
    *
+   * @param collection - Name of the collection being operated on.
+   * @returns The compiled vector and metadata field specification.
    * @throws when no {@link CollectionBuilder.vector} definition was declared.
    */
   build(collection: string): CollectionSpec {
@@ -126,13 +154,18 @@ export class VectorSchemaBuilder {
   #executor: SchemaExecutor
 
   /**
+   * Create a schema facade backed by an adapter executor.
    * @param executor - The adapter-backed executor the DDL calls are drained into.
    */
   constructor(executor: SchemaExecutor) {
     this.#executor = executor
   }
 
-  /** Create a collection, defining it via the `cb` builder. Errors if it already exists. */
+  /**
+   * Create a collection, defining it via the `cb` builder. Errors if it already exists.
+   * @param collection - Name of the collection being operated on.
+   * @param cb - Callback that declares the collection schema.
+   */
   async createCollection(collection: string, cb: (c: CollectionBuilder) => void): Promise<void> {
     const builder = new CollectionBuilder()
     cb(builder)
@@ -140,7 +173,11 @@ export class VectorSchemaBuilder {
     await this.#executor.createCollection(spec, false)
   }
 
-  /** Create a collection only if absent; a no-op if it already exists. */
+  /**
+   * Create a collection only if absent; a no-op if it already exists.
+   * @param collection - Name of the collection being operated on.
+   * @param cb - Callback that declares the collection schema.
+   */
   async createCollectionIfNotExists(
     collection: string,
     cb: (c: CollectionBuilder) => void
@@ -151,22 +188,36 @@ export class VectorSchemaBuilder {
     await this.#executor.createCollection(spec, true)
   }
 
-  /** Drop a collection. Errors if it does not exist. */
+  /**
+   * Drop a collection. Errors if it does not exist.
+   * @param collection - Name of the collection being operated on.
+   */
   async dropCollection(collection: string): Promise<void> {
     await this.#executor.dropCollection(collection, false)
   }
 
-  /** Drop a collection only if present; a no-op if it does not exist. */
+  /**
+   * Drop a collection only if present; a no-op if it does not exist.
+   * @param collection - Name of the collection being operated on.
+   */
   async dropCollectionIfExists(collection: string): Promise<void> {
     await this.#executor.dropCollection(collection, true)
   }
 
-  /** Resolve `true` if the collection exists. */
+  /**
+   * Resolve `true` if the collection exists.
+   * @param collection - Name of the collection being operated on.
+   * @returns Whether the backend contains the collection.
+   */
   async hasCollection(collection: string): Promise<boolean> {
     return this.#executor.hasCollection(collection)
   }
 
-  /** Rename a collection from `from` to `to`. */
+  /**
+   * Rename a collection from `from` to `to`.
+   * @param from - Current collection name.
+   * @param to - Replacement collection name.
+   */
   async renameCollection(from: string, to: string): Promise<void> {
     await this.#executor.renameCollection(from, to)
   }

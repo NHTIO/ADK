@@ -87,6 +87,10 @@ const codecModeFor = (declared: CodecMode | undefined): CodecMode | undefined =>
  * begin immediately (fire-and-forget internally); calls made before `ready` queue inside the underlying
  * {@link HostEndpoint} and flush in order once it arrives.
  *
+ * @param spec - Declared service methods, streams, and events.
+ * @param transport - Guest connection and lifecycle transport.
+ * @param options - Host lifecycle, codec, callback, and observability settings.
+ * @returns A service handle exposing the facade and lifecycle controls.
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} when `options` fails
  *   validation.
  */

@@ -48,7 +48,11 @@ export type IsolatedImplementationFactory<S extends IsolatedServiceSpec> = (inpu
 const codecModeFor = (declared: CodecMode | undefined): CodecMode | undefined => declared
 
 /** Turn an `AsyncIterable`/`ReadableStream` into a uniform async-iterator-like reader with a
- *  best-effort `cancel()`. */
+ *  best-effort `cancel()`.
+ *
+ * @param source - Stream or async iterable providing guest deltas.
+ * @returns A reader with next and cancellation operations.
+ */
 const toStreamReader = <D>(
   source: ReadableStream<D> | AsyncIterable<D>
 ): { next: () => Promise<IteratorResult<D>>; cancel: () => void } => {
@@ -75,6 +79,10 @@ const toStreamReader = <D>(
  * Builds the implementation via `factory`, wires a {@link GuestEndpoint} to it, and announces
  * readiness (`ready` envelope) once the encoder-availability probe resolves.
  *
+ * @param spec - Declared service methods, streams, and events.
+ * @param factory - Builds the guest implementation with emit and hostcall capabilities.
+ * @param port - Transport connecting the guest to its host.
+ * @param options - Guest codec and observability settings.
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} when `options` fails
  *   validation.
  * @returns A `stop()` function that tears down the endpoint's port subscription. Does NOT itself close
@@ -348,7 +356,11 @@ export const serveIsolatedOverPort = <S extends IsolatedServiceSpec>(
 const pathSuffix = (path: PropertyKey[]): string =>
   path.length === 0 ? '' : `.${path.map(String).join('.')}`
 
-/** Duck-detect a Web Worker global scope: `self.postMessage` present and NOT a node `process`. */
+/**
+ * Duck-detect a Web Worker global scope: `self.postMessage` present and NOT a node `process`.
+ *
+ * @returns A worker port adapter, or undefined when unavailable.
+ */
 const detectWorkerScope = (): PortLike | undefined => {
   const g = globalThis as unknown as {
     self?: { postMessage?: (msg: unknown, ...rest: unknown[]) => void; addEventListener?: unknown }
@@ -371,7 +383,10 @@ const detectWorkerScope = (): PortLike | undefined => {
 }
 
 /** Duck-detect a node child_process guest: `process.send` present. Accessed ONLY via `globalThis` —
- *  this module never `import`s `node:*` so it stays loadable unmodified in a Worker/browser bundle. */
+ *  this module never `import`s `node:*` so it stays loadable unmodified in a Worker/browser bundle.
+ *
+ * @returns A child-process port adapter, or undefined when unavailable.
+ */
 const detectChildProcessScope = (): PortLike | undefined => {
   const proc = (globalThis as unknown as { process?: NodeProcessLike }).process
   if (!proc || typeof proc.send !== 'function') return undefined
@@ -399,6 +414,10 @@ interface NodeProcessLike {
  * `node:*` builtin, so it is safe to bundle for either target; the detection is a pure `globalThis`
  * duck check.
  *
+ * @param spec - Declared service methods, streams, and events.
+ * @param factory - Builds the guest implementation with emit and hostcall capabilities.
+ * @param options - Guest codec and observability settings.
+ * @returns A stop function that tears down the guest endpoint.
  * @throws {@link @nhtio/adk/batteries/isolation!E_ISOLATION_UNSUPPORTED_ENV} when neither environment
  *   is detected (e.g. called on a plain main-thread browser tab, or in a test with no fake `self`/
  *   `process.send`) — use {@link serveIsolatedOverPort} directly there instead.

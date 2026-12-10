@@ -74,7 +74,13 @@ import type {
   ReasoningReplayMode,
 } from './types'
 
-/** De-collides a Responses id while preserving a valid `fc_` item discriminator. */
+/**
+ * De-collides a Responses id while preserving a valid `fc_` item discriminator.
+ *
+ * @param id - Candidate tool call identifier.
+ * @param ctx - Dispatch context containing existing turn calls.
+ * @returns A unique identifier retaining a valid item discriminator when possible.
+ */
 export const deCollideOpenAIResponsesToolCallIds = (id: string, ctx: DispatchContext): string => {
   if (![...ctx.turnToolCalls].some((tc) => tc.id === id)) return id
   const separator = id.indexOf('|')
@@ -204,6 +210,9 @@ const renderSyntheticMediaDescription = (media: Media, byteLen: number | undefin
 /**
  * The inline media id-marker rendered immediately BEFORE each media content block — see the
  * identical convention documented in `openai_chat_completions/helpers.ts`.
+ *
+ * @param media - Media whose identity and filename are shown.
+ * @returns The sanitized media marker.
  */
 const renderMediaIdMarker = (media: Media): string =>
   `[media id: ${media.id} | ${sanitizeFilenameForDescription(media.filename)}]`
@@ -217,6 +226,14 @@ const renderMediaIdMarker = (media: Media): string =>
  * Responses API accepted this exact shape with `filename` alongside it — see the battery's design
  * notes). `audio`/`video` — and any other kind/mime this battery cannot natively express — route
  * through `unsupportedMediaPolicy`, unchanged.
+ *
+ * @param input - Media and fallback rendering dependencies.
+ * @param input.media - Media to render.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported media.
+ * @param input.renderUntrustedContent - Untrusted fallback envelope renderer.
+ * @param input.renderTrustedContent - Trusted fallback envelope renderer.
+ * @param input.warn - Optional warning callback.
+ * @returns Responses content blocks for the media or its fallback.
  */
 export const renderOpenAIResponsesMediaBlocks = async (input: {
   media: Media
@@ -327,6 +344,16 @@ export const defaultRenderOpenAIResponsesMediaBlocks = renderOpenAIResponsesMedi
  * — the ADK's own prior assistant turns are NOT routed through this renderer; the caller renders
  * those via {@link renderOpenAIResponsesOwnAssistantMessage} instead, into the OUTPUT-message shape
  * the reasoning-pairing validator expects (see the module's Known Gotchas).
+ *
+ * @param input - Timeline message and rendering options.
+ * @param input.message - Message and attachments to render.
+ * @param input.selfIdentity - Adapter identity for distinguishing own messages.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported attachments.
+ * @param input.renderOpenAIResponsesMediaBlocks - Attachment renderer.
+ * @param input.renderUntrustedContent - Untrusted fallback envelope renderer.
+ * @param input.renderTrustedContent - Trusted fallback envelope renderer.
+ * @param input.warn - Optional warning callback.
+ * @returns The Responses message item, or null when it has no content.
  */
 export const renderOpenAIResponsesTimelineMessage = async (input: {
   message: Message
@@ -399,6 +426,18 @@ export const defaultRenderOpenAIResponsesTimelineMessage = renderOpenAIResponses
  * Renders a tool call's result(s) into the shape a `function_call_output` item's `output` field
  * accepts — either a plain string or an array of content blocks when the result carries media —
  * mirroring `openai_chat_completions/helpers.ts`'s `renderChatCompletionsToolCallResult` structure.
+ *
+ * @param input - Tool call result and rendering dependencies.
+ * @param input.toolCall - Call whose identity binds the result envelope.
+ * @param input.results - Result content, media, or artifacts to render.
+ * @param input.tool - Resolved tool whose trust flag selects the envelope.
+ * @param input.renderUntrustedContent - Renderer for untrusted results.
+ * @param input.renderTrustedContent - Renderer for trusted results.
+ * @param input.renderOpenAIResponsesMediaBlocks - Media result renderer.
+ * @param input.renderArtifactHandleBody - Optional renderer for non-inlined artifacts.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported media.
+ * @param input.warn - Optional warning callback.
+ * @returns Framed result text or Responses media content blocks.
  */
 export const renderOpenAIResponsesToolCallResult = async (input: {
   toolCall: ToolCall
@@ -584,6 +623,12 @@ export const defaultRenderOpenAIResponsesToolCallResult = renderOpenAIResponsesT
  * `name` is TOP-LEVEL, unlike Chat Completions' `{type:'function', function:{name, ...}}` nesting.
  * Reuses the shared, unmodified `descriptionToChatCompletionsJsonSchema` for the JSON Schema body —
  * only the envelope differs.
+ *
+ * @param tools - Tools to expose to the model.
+ * @param deps - Schema conversion and strictness options.
+ * @param deps.descriptionToChatCompletionsJsonSchema - Converter for tool input descriptions.
+ * @param deps.strict - Optional strict schema validation setting.
+ * @returns Responses function tool definitions.
  */
 export const toolsToOpenAIResponsesTools = (
   tools: ReadonlyArray<Tool | ArtifactTool>,
@@ -618,6 +663,14 @@ export const defaultToolsToOpenAIResponsesTools = toolsToOpenAIResponsesTools
  * canonicalisation + hashing to the shared, wire-agnostic {@link canonicalFingerprint} primitive —
  * mirroring `fingerprintAnthropicMessagesPrefix`'s shape-and-slice pattern exactly: object keys are
  * recursively sorted; array order and item boundaries are preserved.
+ *
+ * @param input - Assembled request prefix to fingerprint.
+ * @param input.model - Model identifier included in the prefix.
+ * @param input.instructions - Resolved system instructions.
+ * @param input.tools - Tool definitions in the prefix.
+ * @param input.input - Responses input items.
+ * @param input.throughItem - Optional index of the first excluded item.
+ * @returns The canonical SHA-256 prefix fingerprint.
  */
 export const fingerprintOpenAIResponsesPrefix = async (input: {
   model: string
@@ -651,6 +704,14 @@ export const fingerprintOpenAIResponsesPrefix = async (input: {
  * Under `reasoningReplay: 'summary-only'`, the returned item strips `content`
  * (full reasoning text) and `encrypted_content` — only `summary` is replayed. `'encrypted'` (or any
  * other non-`'off'` mode) returns the stored item verbatim.
+ *
+ * @param input - Thought and replay validation context.
+ * @param input.thought - Stored thought containing the reasoning payload.
+ * @param input.prefixFingerprint - Fingerprint of the current request prefix.
+ * @param input.replayCompatibility - Supported reasoning payload tags.
+ * @param input.reasoningReplay - Policy for replaying reasoning content.
+ * @param input.warn - Optional callback for stale signatures.
+ * @returns The replayable reasoning item, or undefined when ineligible.
  */
 export const renderOpenAIResponsesReasoningItem = (input: {
   thought: Thought
@@ -687,7 +748,12 @@ type TimelineItem =
   | { kind: 'thought'; at: number; value: Thought }
   | { kind: 'toolCall'; at: number; value: ToolCall }
 
-/** Renders the ADK's OWN prior assistant text into the OUTPUT-message shape (see the module docs). */
+/**
+ * Renders the ADK's OWN prior assistant text into the OUTPUT-message shape (see the module docs).
+ *
+ * @param message - Prior assistant message to render.
+ * @returns A Responses output message, or null for empty text.
+ */
 const renderOwnAssistantOutputItem = (
   message: Message
 ): OpenAIResponsesOutputMessageItem | null => {
@@ -711,6 +777,9 @@ const renderOwnAssistantOutputItem = (
  * convention) into its `call_id`/item-`id` parts. Drops a non-`fc_`-prefixed item id rather than
  * send an invalid one — the item id half is only ever meaningful when it came from a genuine prior
  * Responses `function_call` item.
+ *
+ * @param id - Composite or plain ADK tool-call identifier.
+ * @returns The call identifier and valid optional Responses item identifier.
  */
 const splitCompositeToolCallId = (id: string): { callId: string; itemId: string | undefined } => {
   if (!id.includes('|')) return { callId: id, itemId: undefined }
@@ -765,6 +834,9 @@ const splitCompositeToolCallId = (id: string): { callId: string; itemId: string 
  *    Fingerprints on both the persist and validate side must use that same shape:
  *    `canonicalFingerprint` serialises `undefined` and `[]` to different bytes, so coercing on one
  *    side only makes every hash mismatch for tool-less agents.
+ *
+ * @param input - Dispatch history, options, and rendering dependencies.
+ * @returns Responses input items, instructions, tools, and the fingerprintable prefix length.
  */
 export const buildOpenAIResponsesInput = async (
   input: Parameters<OpenAIResponsesHelpers['buildOpenAIResponsesInput']>[0]
@@ -1076,6 +1148,8 @@ export const defaultBuildOpenAIResponsesInput = buildOpenAIResponsesInput
  * server-side tool item type (`web_search_call`, `code_interpreter_call`, `mcp_call`, etc.) — Known
  * Gotcha #6 — so every subsequent event keyed to that `output_index` is silently ignored rather
  * than crashing on an unexpected slot kind.
+ *
+ * @returns A state machine for accumulating supported output items by index.
  */
 export const createResponsesOutputSlotMachine = (): ResponsesOutputSlotMachine => {
   const slots = new Map<number, ResponsesOutputSlot>()
@@ -1191,6 +1265,10 @@ export const defaultCreateResponsesOutputSlotMachine = createResponsesOutputSlot
  * @remarks
  * Not part of the public {@link OpenAIResponsesHelpers} contract (no override seam is warranted for
  * a pure charset/length transform) — exported for the adapter and for direct unit testing.
+ *
+ * @param id - ADK-authored item identifier.
+ * @param prefix - Prefix used when a long identifier is replaced by a hash.
+ * @returns An identifier satisfying the Responses charset and length limit.
  */
 export const normalizeOpenAIResponsesItemId = (id: string, prefix = 'msg'): string => {
   const cleaned = id.replace(/[^A-Za-z0-9_-]/g, '_')

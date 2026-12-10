@@ -79,6 +79,8 @@ export const validateCreateConfig = (input: unknown): void => {
  * Resolve the `client` (class | sync resolver | async resolver) down to the adapter constructor,
  * then validate the resolved value is a BaseVectorStore subclass — throwing the same
  * E_INVALID_VECTOR_STORE_CONFIG if a resolver hands back something that isn't one.
+ * @param client - Adapter constructor or resolver to validate.
+ * @returns The validated vector store adapter constructor.
  */
 export const resolveClientCtor = async (client: unknown): Promise<new (options: any) => any> => {
   let resolved: unknown = client

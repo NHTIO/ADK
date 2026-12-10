@@ -55,6 +55,9 @@ const getPineconeClient = async () => {
   }
 }
 
+/**
+ * Vector store backed by a Pinecone index, mapping ADK collections to optionally prefixed namespaces.
+ */
 export class PineconeVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -314,7 +317,10 @@ export class PineconeVectorStore extends BaseVectorStore {
     // best-effort: resolve regardless
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }
@@ -382,6 +388,8 @@ export class PineconeVectorStore extends BaseVectorStore {
    * inconclusive `'unknown'` both attempt `deleteNamespace()` (a structured 404 is tolerated). This
    * is what stops an empty namespace from being leaked. Pod-based indexes keep the stats-based
    * check — they expose no namespace API and have no equivalent empty-namespace leak.
+   * @param collection - Collection name used by the operation.
+   * @param _ifExists - Existence flag; namespace deletion tolerates missing namespaces.
    */
   async dropCollection(collection: string, _ifExists: boolean): Promise<void> {
     await this.connect()
@@ -504,6 +512,8 @@ export class PineconeVectorStore extends BaseVectorStore {
    *   collection gone. The one exception is an explicit pod "not supported" error from the API,
    *   which proves the index is pod-based (even when `describeIndex()` could not classify it)
    *   and routes back to the stats path, which is correct for pod.
+   * @param collection - Collection name used by the operation.
+   * @returns Whether the collection exists in the index.
    */
   async hasCollection(collection: string): Promise<boolean> {
     await this.connect()
@@ -859,7 +869,11 @@ const isFilterOnId = (filter?: VectorFilter): boolean => {
   return false
 }
 
-/** Translate a neutral {@link VectorFilter} into a Pinecone metadata filter object. */
+/**
+ * Translate a neutral {@link VectorFilter} into a Pinecone metadata filter object.
+ * @param filter - Filter condition applied to the query.
+ * @returns The backend filter, or undefined when no filter is supplied.
+ */
 export const translatePineconeFilter = (
   filter?: VectorFilter
 ): Record<string, unknown> | undefined => {

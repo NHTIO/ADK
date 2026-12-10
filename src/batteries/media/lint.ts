@@ -229,7 +229,12 @@ const propOf = (obj: TSESTree.ObjectExpression, name: string): TSESTree.Node | u
       p.type === 'Property' && !p.computed && p.key.type === 'Identifier' && p.key.name === name
   )?.value
 
-/** Find the bundled factory name referenced by an element (direct call or resolver arrow). */
+/**
+ * Find the bundled factory name referenced by an element (direct call or resolver arrow).
+ *
+ * @param node - Engine array element to inspect.
+ * @returns The known factory name, or undefined if not found.
+ */
 const bundledFactoryName = (node: TSESTree.Node): string | undefined => {
   if (
     node.type === 'CallExpression' &&
@@ -272,7 +277,12 @@ const bundledFactoryName = (node: TSESTree.Node): string | undefined => {
   return undefined
 }
 
-/** Derive a capability summary from an element, or undefined when not statically known. */
+/**
+ * Derive a capability summary from an element, or undefined when not statically known.
+ *
+ * @param node - Engine array element to inspect.
+ * @returns Its statically known capability summary, if available.
+ */
 const summarize = (node: TSESTree.Node): EngineSummary | undefined => {
   const factory = bundledFactoryName(node)
   if (factory) return BUNDLED_SUMMARIES[factory]
@@ -332,7 +342,13 @@ const patternsCover = (broad: string[], narrow: string[]): boolean =>
 
 const subset = (sup: string[], sub: string[]): boolean => sub.every((s) => sup.includes(s))
 
-/** `true` when EVERY capability of `later` is subsumed by some capability of `earlier`. */
+/**
+ * Check whether every capability of `later` is subsumed by one in `earlier`.
+ *
+ * @param earlier - Higher-priority engine's capability summary.
+ * @param later - Later engine's capability summary.
+ * @returns Whether the earlier engine covers every later capability.
+ */
 const shadows = (earlier: EngineSummary, later: EngineSummary): boolean => {
   if (later.mutates.length + later.converts.length + later.edits.length === 0) return false
   const mutatesCovered = later.mutates.every((lm) =>
@@ -478,7 +494,12 @@ export const ENGINE_PEERS: Record<string, readonly string[]> = {
   execa_executor: ['execa'],
 }
 
-/** Map a bundled engine subpath to its peer list, or undefined when it isn't a known engine. */
+/**
+ * Map a bundled engine subpath to its peer list, or undefined when it isn't a known engine.
+ *
+ * @param source - Imported package subpath to inspect.
+ * @returns The engine's optional peers, if the subpath is recognized.
+ */
 const peersForSubpath = (source: string): readonly string[] | undefined => {
   const m = /^@nhtio\/adk\/batteries\/media\/engines\/([a-z_]+)$/.exec(source)
   if (!m) return undefined
@@ -514,7 +535,11 @@ const defaultPeerResolver: PeerResolver = (peer, fromFile) => {
 
 let activePeerResolver: PeerResolver = defaultPeerResolver
 
-/** Override the peer resolver (spec-only seam). Pass nothing to restore the Node default. */
+/**
+ * Override the peer resolver (spec-only seam). Pass nothing to restore the Node default.
+ *
+ * @param resolver - Replacement peer probe, or undefined to restore the default.
+ */
 export const setPeerResolverForTesting = (resolver?: PeerResolver): void => {
   activePeerResolver = resolver ?? defaultPeerResolver
 }
@@ -550,7 +575,12 @@ const requireEnginePeers = createRule<[{ ignore?: readonly string[] }], 'missing
   create(context, [options]) {
     const ignore = new Set(options?.ignore ?? [])
 
-    /** SheetJS ships only from its CDN tarball, so the install hint must not say the registry. */
+    /**
+     * SheetJS ships only from its CDN tarball, so the install hint must not say the registry.
+     *
+     * @param peer - Missing peer package name.
+     * @returns The appropriate installation command.
+     */
     const installHint = (peer: string): string =>
       peer === 'xlsx'
         ? 'pnpm add xlsx@https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz'

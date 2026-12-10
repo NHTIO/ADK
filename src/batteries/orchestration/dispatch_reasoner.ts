@@ -16,6 +16,8 @@ import type { DispatchContext, DispatchExecutorFn } from '@nhtio/adk/types'
 /**
  * An `AbortController` pre-aborted when `signal` already is, so a cancelled reasoning request
  * does not start a dispatch. `RawDispatchContext` takes a controller rather than a signal.
+ * @param signal - Optional cancellation signal to forward.
+ * @returns Controller reflecting cancellation of the signal.
  */
 const signalController = (signal?: AbortSignal): AbortController => {
   const controller = new AbortController()
@@ -26,6 +28,8 @@ const signalController = (signal?: AbortSignal): AbortController => {
 
 /**
  * The persistence callbacks a standalone `DispatchContext` requires, as no-ops.
+ * @param spoolStore - Store used for temporary retrievable bytes.
+ * @returns Persistence callbacks for the reasoning dispatch.
  *
  * A reasoning dispatch is a single question with a single structured answer: nothing it produces
  * outlives the call, so there is no store to write to and no history to fetch. Bytes are the one

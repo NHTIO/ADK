@@ -64,6 +64,9 @@ const recordIdToString = (rid: unknown): string => {
   return idx >= 0 ? s.slice(idx + 1).replace(/^⟨|⟩$/g, '') : s
 }
 
+/**
+ * Vector store backed by SurrealDB tables, using vector similarity and distance functions.
+ */
 export class SurrealDBVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -82,7 +85,10 @@ export class SurrealDBVectorStore extends BaseVectorStore {
     return this.options as SurrealDBVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

@@ -61,7 +61,12 @@ export const localDiffusionOptionsSchema = validator
 const formatDetails = (error: ValidationError): string =>
   error.details.map((detail) => detail.message).join(' and ')
 
-/** Validate and resolve adapter options. */
+/**
+ * Validate and resolve adapter options.
+ *
+ * @param input - Untrusted options supplied to the adapter.
+ * @returns Validated options with schema defaults applied.
+ */
 export const validateOptions = (input: unknown): LocalDiffusionGenerationAdapterOptions => {
   const result = localDiffusionOptionsSchema.validate(input, { abortEarly: false, convert: false })
   if (result.error) {

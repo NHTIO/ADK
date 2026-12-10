@@ -8,6 +8,12 @@ import type { NextFn } from '@nhtio/middleware'
  * Errors are captured and re-thrown unchanged — including a thrown `undefined`, which a
  * value-based sentinel would silently swallow — while a chain that stops without invoking its
  * terminal operation is reported through `onNoNext`.
+ *
+ * @param ctx - Context passed to each middleware.
+ * @param use - Middleware functions in execution order.
+ * @param core - Terminal operation invoked when the chain advances to its end.
+ * @param onNoNext - Handler invoked when the chain stops before the terminal operation.
+ * @returns The terminal operation's result.
  */
 export const runOnion = async <Ctx, Res>(
   ctx: Ctx,

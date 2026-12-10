@@ -51,6 +51,10 @@ export const sandboxFileSystemSchema = validator
     return helpers.error('any.invalid')
   })
 
-/** Structural guard. */
+/**
+ * Structural guard.
+ * @param value - Candidate filesystem checked for its required methods.
+ * @returns Whether stat, list, read and write are callable.
+ */
 export const implementsSandboxFileSystem = (value: unknown): value is SandboxFileSystem =>
   passesSchema(sandboxFileSystemSchema, value)

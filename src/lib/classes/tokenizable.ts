@@ -138,7 +138,12 @@ const warnedUnregisteredEncodings = new Set<string>()
 // The built-in identifiers as a Set for O(1) shadow-checks and the isBuiltinEncoding guard below.
 const builtinEncodingSet = new Set<string>(TokenEncoding)
 
-/** Narrows a {@link TokenEncodingId} to the closed {@link TokenEncoding} union when it names a built-in. */
+/**
+ * Narrows an encoding identifier to the built-in {@link TokenEncoding} union.
+ *
+ * @param encoding - Encoding identifier to check.
+ * @returns Whether the identifier names a built-in encoding.
+ */
 const isBuiltinEncoding = (encoding: string): encoding is TokenEncoding =>
   builtinEncodingSet.has(encoding)
 
@@ -340,6 +345,8 @@ export class Tokenizable {
   #ctxCache: WeakMap<object, Map<TokenEncodingId, number>> = new WeakMap()
 
   /**
+   * Creates a tokenizable value with lazy token-count caches.
+   *
    * @param value - The initial value to wrap: a plain `string` (static) or a {@link TokenizableEvaluator}
    *   evaluated at assembly time (dynamic).
    */

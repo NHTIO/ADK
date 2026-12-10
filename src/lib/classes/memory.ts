@@ -124,6 +124,8 @@ export class Memory {
   #updatedAt: DateTime
 
   /**
+   * Creates a validated memory record with confidence and importance scores.
+   *
    * @param raw - The raw memory input validated against `rawMemorySchema`.
    * @throws {@link @nhtio/adk!E_INVALID_INITIAL_MEMORY_VALUE} when `raw` does not satisfy the schema.
    */

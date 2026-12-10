@@ -67,12 +67,16 @@ export class OpenAIGenerationAdapter {
    * Whether this battery can run in the current environment. For the HTTP-backed OpenAI battery
    * this is always `true` (a `fetch` is always resolvable); present for surface-parity with
    * WebGPU-gated batteries.
+   *
+   * @returns Always true for this HTTP-backed adapter.
    */
   public static isAvailable(): boolean {
     return true
   }
 
   /**
+   * Creates an OpenAI generation adapter with validated options.
+   *
    * @param options - Constructor options. Validated eagerly.
    * @throws {@link @nhtio/adk/batteries/generation/openai/exceptions!E_INVALID_OPENAI_GENERATION_OPTIONS} when `options` does not satisfy
    *   {@link @nhtio/adk/batteries/generation/openai/validation!openAIGenerationOptionsSchema} (e.g. missing `model`).
@@ -81,7 +85,11 @@ export class OpenAIGenerationAdapter {
     this.#options = validateOptions(options)
   }
 
-  /** See {@link OpenAIGenerationAdapter.isAvailable}. Instance alias for surface-parity. */
+  /**
+   * See {@link OpenAIGenerationAdapter.isAvailable}. Instance alias for surface-parity.
+   *
+   * @returns Whether the adapter can run in this environment.
+   */
   isAvailable(): boolean {
     return OpenAIGenerationAdapter.isAvailable()
   }

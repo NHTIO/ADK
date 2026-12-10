@@ -103,7 +103,9 @@ export type WireEnvelope = HostToGuestEnvelope | GuestToHostEnvelope
 
 let idSeq = 0
 /** Monotonic id generator shared by both endpoints (module-scoped counter — fine across many
- *  instances in one realm since ids are only ever compared within a single connection). */
+ *  instances in one realm since ids are only ever compared within a single connection).
+ * @returns The next correlation identifier.
+ */
 export const nextCorrelationId = (): string => `c${(idSeq += 1)}`
 
 // ── Host endpoint ────────────────────────────────────────────────────────────────────────────────────
@@ -136,7 +138,11 @@ export type HostcallHandler = (
   signal: AbortSignal
 ) => WireValue | Promise<WireValue>
 
-/** UTF-8 producer-side measurement used by both RPC realms. */
+/**
+ * UTF-8 producer-side measurement used by both RPC realms.
+ * @param value Value to serialize and measure.
+ * @returns The UTF-8 byte length of its JSON representation.
+ */
 export const measureHostcallBytes = (value: unknown): number => {
   const text = JSON.stringify(value)
   return new TextEncoder().encode(text === undefined ? 'undefined' : text).byteLength
@@ -199,19 +205,26 @@ export class HostEndpoint {
     this.#unsubscribe = port.onMessage(this.#onMessage)
   }
 
-  /** Whether the guest has signaled `ready` yet. */
+  /**
+   * Whether the guest has signaled `ready` yet.
+   * @returns True after the ready envelope arrives.
+   */
   get isReady(): boolean {
     return this.#ready
   }
 
   /** Number of calls currently awaiting a `result` envelope. Used by `host.ts` to report an accurate
-   *  `inFlight` count on a crash before `terminate()` clears the pending map. */
+   *  `inFlight` count on a crash before `terminate()` clears the pending map.
+   * @returns The number of pending calls.
+   */
   get pendingCallCount(): number {
     return this.#pending.size
   }
 
   /** Number of streams currently open (started, not yet ended/errored). Used by `host.ts` alongside
-   *  {@link pendingCallCount} to report an accurate `inFlight` count on a crash. */
+   *  {@link pendingCallCount} to report an accurate `inFlight` count on a crash.
+   * @returns The number of open streams.
+   */
   get openStreamCount(): number {
     return this.#streams.size
   }
@@ -288,6 +301,13 @@ export class HostEndpoint {
   /**
    * Issue a request/response call. Resolves with the guest's returned {@link WireValue}, rejects with a
    * reconstructed `Error` (see {@link wireErrorToError}) on failure or on `terminate()`.
+   * @param method Guest method to invoke.
+   * @param args Encoded arguments for the method.
+   * @param correlationId Optional caller-supplied identifier for the call.
+   * @param syncCallback Optional shared buffer and timeout for synchronous callbacks.
+   * @param syncCallback.buffer Shared buffer used for the callback response.
+   * @param syncCallback.timeoutMs Maximum time to wait for the callback response.
+   * @returns The call identifier and promise for its result.
    */
   call(
     method: string,
@@ -391,7 +411,11 @@ export class HostEndpoint {
     }
   }
 
-  /** Reply to a callback invocation. */
+  /**
+   * Reply to a callback invocation.
+   * @param id Callback request identifier.
+   * @param result Successful value or error to return.
+   */
   callbackResult(
     id: string,
     result: { ok: true; value: WireValue } | { ok: false; error: WireError }
@@ -399,7 +423,11 @@ export class HostEndpoint {
     if (!this.#terminated) this.#send({ t: 'cbres', id, ...result })
   }
 
-  /** Post a guest capability result. Unknown/late ids are harmlessly ignored by the guest. */
+  /**
+   * Post a guest capability result. Unknown/late ids are harmlessly ignored by the guest.
+   * @param id Capability request identifier.
+   * @param result Successful value or failure to return.
+   */
   hostresult(
     id: string,
     result:
@@ -410,7 +438,9 @@ export class HostEndpoint {
   }
 
   /** Send an `abort` envelope for an in-flight call's id. Does not itself reject the call — the guest
-   *  is expected to respond with a `result` (ok:false) once it observes the abort. */
+   *  is expected to respond with a `result` (ok:false) once it observes the abort.
+   * @param id Identifier of the call to abort.
+   */
   abort(id: string): void {
     this.#sendOrQueue({ t: 'abort', id })
   }
@@ -419,6 +449,11 @@ export class HostEndpoint {
    * Start a fire-and-forward stream. Returns the correlation id immediately (before the guest
    * necessarily even exists, if not yet `ready`) and a `sink` the caller wires to a `ReadableStream`
    * controller.
+   * @param stream Guest stream name.
+   * @param args Encoded stream arguments.
+   * @param sink Receiver for stream deltas and termination.
+   * @param correlationId Optional caller-supplied stream identifier.
+   * @returns The stream correlation identifier.
    */
   startStream(stream: string, args: WireValue[], sink: StreamSink, correlationId?: string): string {
     const id = correlationId ?? nextCorrelationId()
@@ -432,7 +467,11 @@ export class HostEndpoint {
     return id
   }
 
-  /** Send a `stream:cancel` envelope and stop tracking the stream locally. */
+  /**
+   * Send a `stream:cancel` envelope and stop tracking the stream locally.
+   * @param id Stream identifier.
+   * @param reason Optional encoded cancellation reason.
+   */
   cancelStream(id: string, reason?: WireValue): void {
     this.#streams.delete(id)
     this.#sendOrQueue({ t: 'stream:cancel', id, reason })
@@ -446,6 +485,7 @@ export class HostEndpoint {
   /**
    * Reject every in-flight call and error every open stream with `reason`, clear all queued-but-unsent
    * envelopes, and unsubscribe from the port. Idempotent.
+   * @param reason Message used to reject pending operations.
    */
   terminate(reason: string): void {
     if (this.#terminated) return
@@ -461,7 +501,10 @@ export class HostEndpoint {
 }
 
 /** Reconstruct an `Error` from a {@link WireError} baseline (name/message/stack only — the `nhtio`-rich
- *  path is decoded separately by the caller when an encoder is available; see `host.ts`). */
+ *  path is decoded separately by the caller when an encoder is available; see `host.ts`).
+ * @param wireError Baseline error fields received over the wire.
+ * @returns An error with the received name, message, and stack.
+ */
 export const wireErrorToError = (wireError: WireError): Error => {
   const err = new Error(wireError.message)
   err.name = wireError.name
@@ -587,7 +630,13 @@ export class GuestEndpoint {
     }
   }
 
-  /** Invoke a call-scoped callback and await its correlated reply. */
+  /**
+   * Invoke a call-scoped callback and await its correlated reply.
+   * @param callId Identifier of the enclosing call.
+   * @param cbId Identifier of the callback.
+   * @param args Encoded callback arguments.
+   * @returns A promise for the callback result.
+   */
   callback(callId: string, cbId: string, args: WireValue[]): Promise<WireValue> {
     const id = `b${nextCorrelationId()}`
     return new Promise((resolve, reject) => {
@@ -596,12 +645,23 @@ export class GuestEndpoint {
     })
   }
 
-  /** Send a synchronous callback request without registering a promise. */
+  /**
+   * Send a synchronous callback request without registering a promise.
+   * @param callId Identifier of the enclosing call.
+   * @param cbId Identifier of the callback.
+   * @param args Encoded callback arguments.
+   */
   callbackSync(callId: string, cbId: string, args: WireValue[]): void {
     this.#send({ t: 'cb', id: `b${nextCorrelationId()}`, callId, cbId, args })
   }
 
-  /** Issue a guest-to-host capability request using the separate hostcall id space. */
+  /**
+   * Issue a guest-to-host capability request using the separate hostcall id space.
+   * @param method Host capability to invoke.
+   * @param args Encoded capability arguments.
+   * @param maxBytes Optional maximum serialized request size in bytes.
+   * @returns The request identifier and promise for its result.
+   */
   hostcall(
     method: string,
     args: WireValue[],
@@ -621,41 +681,66 @@ export class GuestEndpoint {
     return { id, promise }
   }
 
-  /** Announce readiness. Must be sent exactly once, before any `result`/`stream:*`/`event` envelope. */
+  /**
+   * Announce readiness. Must be sent exactly once, before any `result`/`stream:*`/`event` envelope.
+   * @param encoderAvailable Whether the guest has an encoder available.
+   */
   ready(encoderAvailable: boolean): void {
     this.#send({ t: 'ready', encoderAvailable })
   }
 
-  /** Report a successful call outcome and release the call's abort controller. */
+  /**
+   * Report a successful call outcome and release the call's abort controller.
+   * @param id Call identifier.
+   * @param value Encoded result to send to the host.
+   */
   settleOk(id: string, value: WireValue): void {
     this.#callAborts.delete(id)
     this.#send({ t: 'result', id, ok: true, value })
   }
 
-  /** Report a failed call outcome and release the call's abort controller. */
+  /**
+   * Report a failed call outcome and release the call's abort controller.
+   * @param id Call identifier.
+   * @param error Encoded error to send to the host.
+   */
   settleError(id: string, error: WireError): void {
     this.#callAborts.delete(id)
     this.#send({ t: 'result', id, ok: false, error })
   }
 
-  /** Push a stream delta. */
+  /**
+   * Push a stream delta.
+   * @param id Stream identifier.
+   * @param delta Encoded stream item.
+   */
   pushDelta(id: string, delta: WireValue): void {
     this.#send({ t: 'stream:delta', id, delta })
   }
 
-  /** Signal a stream's clean end and release its abort controller. */
+  /**
+   * Signal a stream's clean end and release its abort controller.
+   * @param id Stream identifier.
+   */
   endStream(id: string): void {
     this.#streamAborts.delete(id)
     this.#send({ t: 'stream:end', id })
   }
 
-  /** Signal a stream's terminal error and release its abort controller. */
+  /**
+   * Signal a stream's terminal error and release its abort controller.
+   * @param id Stream identifier.
+   * @param error Encoded terminal error.
+   */
   errorStream(id: string, error: WireError): void {
     this.#streamAborts.delete(id)
     this.#send({ t: 'stream:error', id, error })
   }
 
-  /** Reject all guest capability requests when this endpoint is stopped. */
+  /**
+   * Reject all guest capability requests when this endpoint is stopped.
+   * @param reason Message used to reject pending requests.
+   */
   terminate(reason = 'GuestEndpoint has been terminated'): void {
     for (const pending of this.#callbacks.values()) pending.reject(new Error(reason))
     this.#callbacks.clear()
@@ -663,7 +748,11 @@ export class GuestEndpoint {
     this.#hostcalls.clear()
   }
 
-  /** Emit an unsolicited event on `channel`. */
+  /**
+   * Emit an unsolicited event on `channel`.
+   * @param channel Event channel name.
+   * @param payload Encoded event payload.
+   */
   emit(channel: string, payload: WireValue): void {
     this.#send({ t: 'event', channel, payload })
   }

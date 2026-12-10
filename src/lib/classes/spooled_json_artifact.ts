@@ -89,7 +89,7 @@ function inferFormat(content: string): JsonArtifactFormat {
 /**
  * A {@link @nhtio/adk!SpooledArtifact} specialisation that adds JSON-aware read operations.
  *
- * @typeParam T - The expected shape of each parsed record. Defaults to `unknown`.
+ * @template T - The expected shape of each parsed record. Defaults to `unknown`.
  *
  * @remarks
  * Construct with an optional `format` hint. When omitted the format is auto-detected on first
@@ -108,6 +108,8 @@ export class SpooledJsonArtifact<T = unknown> extends SpooledArtifact {
   #parsed: T[] | undefined
 
   /**
+   * Creates a JSON artifact backed by a spool reader.
+   *
    * @param reader - The backing store to read from.
    * @param format - Optional format hint. When omitted, the format is inferred on first access.
    */
@@ -221,6 +223,9 @@ export class SpooledJsonArtifact<T = unknown> extends SpooledArtifact {
    * the base seven `artifact_*` tools narrowed to any `SpooledArtifact` in the turn, then
    * register one `ArtifactTool` per JSON-specific descriptor narrowed to JSON artifacts.
    * Downstream consumers building their own subclasses should follow the same shape.
+   *
+   * @param ctx - Dispatch context containing artifacts available to the tools.
+   * @returns A registry of base and applicable JSON artifact tools.
    */
   public static override forgeTools(ctx: DispatchContext): ToolRegistry {
     const registry = SpooledArtifact.forgeTools(ctx)
@@ -280,6 +285,8 @@ export class SpooledJsonArtifact<T = unknown> extends SpooledArtifact {
 
   /**
    * Resolves and caches the detected or provided format.
+   *
+   * @returns The artifact's JSON format.
    */
   async #resolveFormat(): Promise<JsonArtifactFormat> {
     if (this.#format !== undefined) {
@@ -296,6 +303,8 @@ export class SpooledJsonArtifact<T = unknown> extends SpooledArtifact {
    * @remarks
    * For `json`/`json5` format: returns a single-element array containing the parsed root value.
    * For `jsonl`/`ndjson` format: returns one element per non-empty line.
+   *
+   * @returns The cached or newly parsed records.
    */
   async #resolveRecords(): Promise<T[]> {
     if (this.#parsed !== undefined) {

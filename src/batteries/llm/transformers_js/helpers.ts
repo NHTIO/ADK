@@ -126,6 +126,11 @@ export interface TransformersJsTool {
 /**
  * Convert ADK {@link @nhtio/adk!Tool} / {@link @nhtio/adk!ArtifactTool} instances into the
  * transformers.js `tools` array shape (OpenAI-function-shaped — what `apply_chat_template` expects).
+ *
+ * @param tools - Tools to expose to the model.
+ * @param deps - Schema conversion dependency.
+ * @param deps.descriptionToChatCompletionsJsonSchema - Converter for tool input descriptions.
+ * @returns Tool definitions accepted by the chat template.
  */
 export const toolsToTransformersJsTools = (
   tools: ReadonlyArray<Tool | ArtifactTool>,
@@ -157,7 +162,14 @@ export const toolsToTransformersJsTools = (
 /** Default {@link toolsToTransformersJsTools}. */
 export const defaultToolsToTransformersJsTools = toolsToTransformersJsTools
 
-/** Resolve a media instance to fallback text per policy ('throw' raises; others degrade). */
+/**
+ * Resolve a media instance to fallback text per policy ('throw' raises; others degrade).
+ *
+ * @param media - Unsupported media to describe or retrieve stash text from.
+ * @param policy - Fallback strategy and optional stash keys.
+ * @param warn - Optional callback for fallback warnings.
+ * @returns Stashed text or a synthetic media description.
+ */
 const resolveMediaFallbackText = async (
   media: Media,
   policy: UnsupportedMediaPolicy,
@@ -196,6 +208,17 @@ const resolveMediaFallbackText = async (
  * `SpooledArtifact` result renders as a HANDLE (metadata + the forged `artifact_*` tools to read it)
  * when its `ToolCall.inline === false` — the secure default — and inline via `asString()` only when a
  * producer opted into `inline: true`. Applies the trust envelope and degrades Media to text.
+ *
+ * @param input - Tool call result and rendering dependencies.
+ * @param input.toolCall - Call whose identity binds the result envelope.
+ * @param input.results - Result content, media, or artifacts to render.
+ * @param input.tool - Resolved tool whose trust flag selects the envelope.
+ * @param input.unsupportedMediaPolicy - Fallback strategy for media results.
+ * @param input.renderUntrustedContent - Renderer for untrusted results.
+ * @param input.renderTrustedContent - Renderer for trusted results.
+ * @param input.renderArtifactHandleBody - Optional renderer for non-inlined artifacts.
+ * @param input.warn - Optional warning callback.
+ * @returns The framed tool result text.
  */
 export const renderTransformersJsToolResult = async (input: {
   toolCall: ToolCall
@@ -292,6 +315,42 @@ export const defaultRenderTransformersJsToolResult = renderTransformersJsToolRes
  * single `system` message; the timeline (messages, surviving thoughts, tool calls — chronological)
  * renders into `user`/`assistant`/`tool` messages. Tools are returned separately for the `tools`
  * generate-kwarg. Mirrors `buildLiteRtConversationInput`.
+ *
+ * @param input - Dispatch buckets, options, and rendering dependencies.
+ * @param input.systemPrompt - Base system prompt.
+ * @param input.standingInstructions - Developer instruction bucket.
+ * @param input.memories - Memory bucket.
+ * @param input.retrievables - Retrieved record bucket.
+ * @param input.messages - Conversation messages in the timeline.
+ * @param input.thoughts - Candidate reasoning entries.
+ * @param input.toolCalls - Tool calls in the timeline.
+ * @param input.tools - Registry of available tools.
+ * @param input.renderedToolCallResults - Pre-rendered results keyed by tool call.
+ * @param input.bucketOrder - Ordering of system and timeline buckets.
+ * @param input.selfIdentity - Identity used to distinguish peer output.
+ * @param input.thoughtSurfacing - Policy for selecting thoughts.
+ * @param input.replayCompatibility - Supported opaque reasoning tags.
+ * @param input.toolsToTransformersJsTools - Tool definition converter.
+ * @param input.renderThought - Thought envelope renderer.
+ * @param input.filterThoughts - Thought selection helper.
+ * @param input.renderUntrustedContent - Untrusted content envelope renderer.
+ * @param input.renderTrustedContent - Trusted content envelope renderer.
+ * @param input.renderChatCompletionsSystemPrompt - System prompt assembler.
+ * @param input.renderStandingInstructions - Developer instruction renderer.
+ * @param input.renderMemories - Memory renderer.
+ * @param input.renderRetrievables - Retrieved-record orchestrator.
+ * @param input.renderRetrievableSafetyDirective - Data-only directive renderer.
+ * @param input.renderFirstPartyRetrievables - First-party record renderer.
+ * @param input.renderThirdPartyPublicRetrievables - Public third-party record renderer.
+ * @param input.renderThirdPartyPrivateRetrievables - Private third-party record renderer.
+ * @param input.renderRetrievableHandleBody - Optional retrieved artifact handle renderer.
+ * @param input.multimodal - Enabled native input modalities.
+ * @param input.multimodal.image - Whether image inputs are enabled.
+ * @param input.multimodal.audio - Whether audio inputs are enabled.
+ * @param input.decodeMedia - Decoder for native media inputs.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported media.
+ * @param input.warn - Optional warning callback.
+ * @returns Assembled messages, tool definitions, and decoded media inputs.
  */
 export const buildTransformersJsMessages = async (input: {
   systemPrompt: Tokenizable
@@ -464,6 +523,11 @@ export const defaultBuildTransformersJsMessages = buildTransformersJsMessages
  * Image → `RawImage.fromBlob(...)`; audio → `Float32Array` PCM at the model's sample rate (16 kHz
  * default) via `read_audio` over a `data:` URL. Imports `@huggingface/transformers` lazily, so it's
  * only loaded on the multimodal path. (Verified against a real Gemma-4 run — see plan 0a.)
+ *
+ * @param media - Image or audio media to decode.
+ * @param opts - Optional decoding configuration.
+ * @param opts.audioSampleRate - Target sample rate for audio.
+ * @returns The modality and decoded input data.
  */
 export const mediaToTransformersInput = async (
   media: Media,
@@ -511,6 +575,10 @@ export const mediaToTransformersInput = async (
  * downmixes to mono by averaging channels, then resamples to `targetRate` with linear interpolation. The
  * sample-rate match is the common path (the fixture + most speech models are 16 kHz mono) so resampling
  * is usually a no-op.
+ *
+ * @param bytes - Candidate WAV file bytes.
+ * @param targetRate - Desired output sample rate in hertz.
+ * @returns Mono PCM samples, or undefined for unsupported WAV data.
  */
 const decodePcmWav = (bytes: Uint8Array, targetRate: number): Float32Array | undefined => {
   if (bytes.length < 44) return undefined
@@ -603,7 +671,11 @@ export interface TransformersJsStreamAccumulator {
   content(): string
 }
 
-/** Create a {@link TransformersJsStreamAccumulator}. */
+/**
+ * Create a {@link TransformersJsStreamAccumulator}.
+ *
+ * @returns An accumulator for decoded text deltas.
+ */
 export const createTransformersJsStreamAccumulator = (): TransformersJsStreamAccumulator => {
   let buf = ''
   return {

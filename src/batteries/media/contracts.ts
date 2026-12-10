@@ -565,28 +565,53 @@ const hasFns = (value: unknown, names: readonly string[]): boolean =>
 const isStringArray = (value: unknown): boolean =>
   Array.isArray(value) && value.every((v) => typeof v === 'string')
 
-/** `true` when `value` structurally implements {@link BinaryExecutor}. */
+/**
+ * Checks whether a value structurally implements {@link BinaryExecutor}.
+ *
+ * @param value - Candidate executor to inspect.
+ * @returns Whether the candidate exposes the executor method.
+ */
 export const implementsBinaryExecutor = (value: unknown): value is BinaryExecutor =>
   hasFns(value, ['exec'])
 
-/** `true` when `value` structurally implements {@link ScratchWorkspace}. */
+/**
+ * Checks whether a value structurally implements {@link ScratchWorkspace}.
+ *
+ * @param value - Candidate workspace to inspect.
+ * @returns Whether the candidate exposes the workspace methods.
+ */
 export const implementsScratchWorkspace = (value: unknown): value is ScratchWorkspace =>
   hasFns(value, ['materialize', 'read', 'dir', 'list', 'dispose'])
 
-/** `true` when `value` structurally implements {@link ConvertCapability}. */
+/**
+ * Checks whether a value structurally implements {@link ConvertCapability}.
+ *
+ * @param value - Candidate conversion capability to inspect.
+ * @returns Whether the candidate has a converter and valid format lists.
+ */
 export const implementsConvertCapability = (value: unknown): value is ConvertCapability =>
   hasFns(value, ['convert']) &&
   isStringArray((value as ConvertCapability).from) &&
   isStringArray((value as ConvertCapability).to)
 
-/** `true` when `value` structurally implements {@link MutateCapability}. */
+/**
+ * Checks whether a value structurally implements {@link MutateCapability}.
+ *
+ * @param value - Candidate mutation capability to inspect.
+ * @returns Whether the candidate has a mutator and valid capability lists.
+ */
 export const implementsMutateCapability = (value: unknown): value is MutateCapability =>
   hasFns(value, ['mutate']) &&
   isStringArray((value as MutateCapability).over) &&
   isStringArray((value as MutateCapability).ops) &&
   isStringArray((value as MutateCapability).encodes)
 
-/** `true` when `value` structurally implements {@link EditCapability}. */
+/**
+ * Checks whether a value structurally implements {@link EditCapability}.
+ *
+ * @param value - Candidate editing capability to inspect.
+ * @returns Whether the candidate has an editor and valid capability lists.
+ */
 export const implementsEditCapability = (value: unknown): value is EditCapability =>
   hasFns(value, ['edit']) &&
   isStringArray((value as EditCapability).over) &&
@@ -595,6 +620,9 @@ export const implementsEditCapability = (value: unknown): value is EditCapabilit
 /**
  * `true` when `value` structurally implements {@link MediaEngine}: a string id plus at least
  * one well-formed capability entry. Every declared entry must pass its capability guard.
+ *
+ * @param value - Candidate engine to inspect.
+ * @returns Whether the engine has an identifier and valid capabilities.
  */
 export const implementsMediaEngine = (value: unknown): value is MediaEngine => {
   if (!isObject(value)) return false

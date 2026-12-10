@@ -49,7 +49,13 @@ const requireImage = (ctx: StepContext, verb: string): void => {
   }
 }
 
-/** Fold this step's args into the fused request. */
+/**
+ * Fold this step's args into the fused request.
+ *
+ * @param ctx - Current image step and its arguments.
+ * @param fused - Operations accumulated from preceding image steps.
+ * @returns The updated fused image operations.
+ */
 const foldImageStep = (ctx: StepContext, fused: FusedImageOps): FusedImageOps => {
   const args = ctx.step.args
   switch (ctx.step.verb) {
@@ -143,7 +149,12 @@ const foldImageStep = (ctx: StepContext, fused: FusedImageOps): FusedImageOps =>
   }
 }
 
-/** `true` when the NEXT step in the plan is also an image verb (so we defer the engine call). */
+/**
+ * Check whether the next step is an image verb, so the engine call can be deferred.
+ *
+ * @param ctx - Current plan and step position.
+ * @returns Whether the next step can join the image fusion run.
+ */
 const nextIsImageStep = (ctx: StepContext): boolean => {
   const next = ctx.plan.steps[ctx.stepIndex + 1]
   return next !== undefined && IMAGE_VERBS.has(next.verb)
@@ -192,6 +203,9 @@ const ASR_SAMPLE_RATE = 16_000
  * resample to 16 kHz mono, then convert the PCM to the requested text form. The registry
  * never auto-chains through PCM (it is a terminal token), precisely because this resample
  * leg must happen between the two converts.
+ *
+ * @param ctx - Audio payload, transcription options, and configured engines.
+ * @returns The transcription in the requested output format.
  */
 const audioTranscribeStep: StepImpl = async (ctx): Promise<StepResult> => {
   const verb = 'audio transcribe'

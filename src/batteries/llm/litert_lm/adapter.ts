@@ -226,7 +226,12 @@ const resolveHelpers = (
 
 const nowIso = (): string => DateTime.now().toISO() as string
 
-/** Best-effort lifecycle `model` label: the URL string, else a `<blob>`/`<stream>`/`<model>` marker. */
+/**
+ * Best-effort lifecycle `model` label: the URL string, else a blob, stream, or model marker.
+ *
+ * @param model - Configured model source to label.
+ * @returns A readable model source label.
+ */
 const litertModelLabel = (model: unknown): string =>
   typeof model === 'string'
     ? model
@@ -254,6 +259,9 @@ interface AssembledLiteRtToolCall {
  * translated into the typed {@link E_LITERT_LM_CONTEXT_OVERFLOW} instead of the generic stream error —
  * this is the ENGINE BACKSTOP that fires when the optional pre-dispatch guard is unarmed or undercounts.
  * Exported so a host can classify a thrown/caught error the same way.
+ *
+ * @param message - Engine error message to inspect.
+ * @returns Whether the message indicates an input context overflow.
  */
 export const isEngineContextOverflowMessage = (message: string): boolean =>
   /input token ids are too long|exceeding the maximum number of tokens/i.test(message)
@@ -269,6 +277,7 @@ export const isEngineContextOverflowMessage = (message: string): boolean =>
  *
  * @param err - The raw thrown value.
  * @param contextNote - A short human-readable note carried on the OOM error's message.
+ * @returns A context overflow, GPU out-of-memory, or generic stream exception.
  */
 const toLiteRtGenerationError = (
   err: unknown,
@@ -312,6 +321,8 @@ export class LiteRtLmAdapter {
 
   /**
    * Returns `true` when the current runtime exposes WebGPU (`navigator.gpu`).
+   *
+   * @returns Whether WebGPU is exposed by the current runtime.
    */
   public static isAvailable(): boolean {
     return (
@@ -322,6 +333,8 @@ export class LiteRtLmAdapter {
   }
 
   /**
+   * Creates an adapter with validated baseline options.
+   *
    * @param options - Raw adapter options, validated against `liteRtLmOptionsSchema`.
    * @throws {@link @nhtio/adk/batteries!E_INVALID_LITERT_LM_OPTIONS} when `options` are invalid.
    */
@@ -330,7 +343,11 @@ export class LiteRtLmAdapter {
     this.#engine = this.#baseline.engine
   }
 
-  /** Instance WebGPU-availability probe (honours the `isWebGPUAvailable` option override). */
+  /**
+   * Instance WebGPU-availability probe (honours the `isWebGPUAvailable` option override).
+   *
+   * @returns Whether the configured runtime can run the engine.
+   */
   isAvailable(): boolean {
     return (this.#baseline.isWebGPUAvailable ?? LiteRtLmAdapter.isAvailable)()
   }
@@ -395,7 +412,12 @@ export class LiteRtLmAdapter {
     await this.preload(overrides)
   }
 
-  /** Build the LiteRT `EngineSettings` from the merged adapter options. */
+  /**
+   * Build the LiteRT `EngineSettings` from the merged adapter options.
+   *
+   * @param merged - Validated adapter options for engine initialization.
+   * @returns Native engine settings.
+   */
   #engineSettings(merged: LiteRtLmAdapterOptions): LiteRtEngineSettings {
     const settings: LiteRtEngineSettings = {
       model: merged.model as LiteRtEngineSettings['model'],
@@ -469,6 +491,9 @@ export class LiteRtLmAdapter {
    * Canonical fields win; the LiteRT-native fields ({@link LiteRtLmAdapterOptions.samplerParams},
    * `maxOutputTokens`, `visionModalityEnabled`/`audioModalityEnabled`) are the fallback layer consulted
    * only when the canonical one is unset.
+   *
+   * @param merged - Validated merged adapter options.
+   * @returns Resolved portable generation options.
    */
   #gen(merged: LiteRtLmAdapterOptions): ResolvedGenerationOptions {
     const sp = merged.samplerParams
@@ -501,7 +526,12 @@ export class LiteRtLmAdapter {
     )
   }
 
-  /** Map the resolved canonical sampler → LiteRT `samplerParams` (`type` enum + k/p/temperature). */
+  /**
+   * Map the resolved canonical sampler → LiteRT `samplerParams` (`type` enum + k/p/temperature).
+   *
+   * @param gen - Resolved portable generation options.
+   * @returns Native LiteRT sampler parameters.
+   */
   #samplerParams(gen: ResolvedGenerationOptions): LiteRtSamplerParametersOption {
     // SamplerType: 1=TOP_K, 2=TOP_P, 3=GREEDY. CRITICAL LiteRT-web invariant: on the WebGPU sampling
     // path the runtime IGNORES `type` (it always combines top-k + top-p) and the WebGPU TopK sampler
@@ -538,7 +568,12 @@ export class LiteRtLmAdapter {
     }
   }
 
-  /** Build the per-dispatch session config from the resolved portable generation contract. */
+  /**
+   * Build the per-dispatch session config from the resolved portable generation contract.
+   *
+   * @param merged - Validated merged adapter options.
+   * @returns The native session configuration.
+   */
   #sessionConfig(merged: LiteRtLmAdapterOptions): LiteRtSessionConfig | undefined {
     const gen = this.#gen(merged)
     const cfg: LiteRtSessionConfig = {
@@ -554,6 +589,7 @@ export class LiteRtLmAdapter {
    * Produce the bound {@link DispatchExecutorFn} the `DispatchRunner` invokes.
    *
    * @param overrides - Option overrides layered above the constructor baseline (below `ctx.stash`).
+   * @returns An executor bound to the adapter and overrides.
    */
   executor(overrides?: Partial<LiteRtLmAdapterOptions>): DispatchExecutorFn {
     const baseline = this.#baseline

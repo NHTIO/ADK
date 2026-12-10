@@ -59,6 +59,7 @@ export class WebLLMEmbeddingsAdapter {
 
   /**
    * Whether WebGPU — and therefore this battery — is available in the current runtime.
+   * @returns Whether the navigator exposes WebGPU.
    */
   public static isAvailable(): boolean {
     return (
@@ -69,6 +70,7 @@ export class WebLLMEmbeddingsAdapter {
   }
 
   /**
+   * Create a WebLLM embeddings adapter with validated options.
    * @param options - Constructor options. Validated eagerly.
    * @throws {@link @nhtio/adk/batteries/embeddings/webllm/exceptions!E_INVALID_WEBLLM_EMBEDDINGS_OPTIONS} when `options` does not satisfy
    *   {@link @nhtio/adk/batteries/embeddings/webllm/validation!webLLMEmbeddingsOptionsSchema} (e.g. missing `model`).
@@ -78,12 +80,18 @@ export class WebLLMEmbeddingsAdapter {
     this.#engine = this.#options.engine
   }
 
-  /** Declared output dimensionality (from options), or `undefined` if not configured. */
+  /**
+   * Declared output dimensionality (from options), or `undefined` if not configured.
+   * @returns The configured number of vector dimensions, if supplied.
+   */
   get dimensions(): number | undefined {
     return this.#options.dimensions
   }
 
-  /** Whether WebGPU is available, honoring an injected `isWebGPUAvailable` probe. */
+  /**
+   * Whether WebGPU is available, honoring an injected `isWebGPUAvailable` probe.
+   * @returns Whether the configured availability probe succeeds.
+   */
   isAvailable(): boolean {
     return (this.#options.isWebGPUAvailable ?? WebLLMEmbeddingsAdapter.isAvailable)()
   }

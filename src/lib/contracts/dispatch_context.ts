@@ -392,6 +392,7 @@ export class DispatchContext {
   #nackError: Error | undefined
 
   /**
+   * Construct a dispatch context from validated initial state and callbacks.
    * @param raw - Raw input validated against the schema.
    * @throws {@link @nhtio/adk!E_INVALID_LLM_EXECUTION_CONTEXT} when `raw` does not satisfy the schema.
    */
@@ -847,6 +848,10 @@ export class DispatchContext {
    * as the deterministic tie-break for primitives sharing an identical timestamp — silently moving
    * a mutated primitive to the end of iteration order would change that tie-break for no reason
    * tied to the mutation's actual content.
+   * @param set Collection whose matching members are replaced.
+   * @param id Identifier shared by members to replace.
+   * @param replacement Updated member to insert.
+   * @returns A new set preserving the first matching position.
    */
   #replaceById<T extends { id: string }>(set: Set<T>, id: string, replacement: T): Set<T> {
     const next = new Set<T>()
@@ -1011,6 +1016,8 @@ export class DispatchContext {
    * Replaces an entire colliding id group. Persistence commits before local state is changed so a
    * failed write cannot leave the context half-renamed. The fallback deletes every member before
    * storing any replacement: a consumer-side `DELETE WHERE id` must not remove a newly stored row.
+   * @param ids Identifiers of the existing group to remove.
+   * @param replacements Tool calls to persist and insert in their place.
    */
   async #doReplaceToolCallGroup(
     ids: readonly string[],
@@ -1059,17 +1066,29 @@ export class DispatchContext {
 
   // ── Internal setters (used by DispatchRunner) ─────────────────────────
 
-  /** @internal Set by {@link @nhtio/adk!DispatchRunner} after construction. */
+  /**
+   * Set the dispatch identifier after construction.
+   * @param id Identifier assigned by the dispatch runner.
+   * @internal
+   */
   _setDispatchId(id: string): void {
     this.#dispatchId = id
   }
 
-  /** @internal Updated by {@link @nhtio/adk!DispatchRunner} on each iteration. */
+  /**
+   * Update the iteration number for the dispatch runner.
+   * @param n Current iteration number.
+   * @internal
+   */
   _setIteration(n: number): void {
     this.#iteration = n
   }
 
-  /** @internal Accessor used by {@link @nhtio/adk!DispatchRunner} to register forwarding handlers. */
+  /**
+   * Expose hooks to the dispatch runner for registering forwarding handlers.
+   * @returns This context's hook registry.
+   * @internal
+   */
   _getHooks(): Hooks<DispatchContextHooks> {
     return this.#hooks
   }
@@ -1085,6 +1104,7 @@ export class DispatchContext {
    * Returns `0` when the checksum has not been seen.
    *
    * @param checksum - The `ToolCall.checksum` value to look up.
+   * @returns The number of stored calls with that checksum.
    */
   toolCallCount(checksum: string): number {
     return this.#toolCallChecksums.get(checksum) ?? 0

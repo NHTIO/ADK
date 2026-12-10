@@ -84,11 +84,21 @@ const DELETE_FILE_PREFIX = '*** Delete File:'
 const UPDATE_FILE_PREFIX = '*** Update File:'
 const MOVE_TO_PREFIX = '*** Move to:'
 
-/** `true` when `patch` is the structured envelope rather than a unified diff. */
+/**
+ * Detect a structured patch envelope rather than a unified diff.
+ *
+ * @param patch - Patch text to inspect.
+ * @returns Whether the trimmed text starts with the structured patch marker.
+ */
 export const isStructuredPatch = (patch: string): boolean =>
   patch.trimStart().startsWith(PATCH_PREFIX)
 
-/** Normalize a workspace path: relative, no `.`/`..`/empty segments, forward slashes. */
+/**
+ * Normalize a workspace path: relative, no `.`/`..`/empty segments, forward slashes.
+ *
+ * @param path - Workspace-relative path to normalize.
+ * @returns The normalized path; throws if it is absolute or contains invalid segments.
+ */
 export const normalizeWorkspacePath = (path: string): string => {
   const normalized = path.replace(/\\/g, '/').trim()
   if (!normalized) {
@@ -410,7 +420,12 @@ export const applyOperations = (
   return { files, modifiedFiles }
 }
 
-/** Infer a text MIME from a workspace path's extension (Add File outputs). */
+/**
+ * Infer a text MIME from a workspace path's extension (Add File outputs).
+ *
+ * @param path - Workspace path whose extension identifies the text format.
+ * @returns The recognized MIME type, or `text/plain` for unknown extensions.
+ */
 export const inferTextMimeFromPath = (path: string): string => {
   const dot = path.lastIndexOf('.')
   const ext = dot > 0 ? path.slice(dot + 1).toLowerCase() : ''

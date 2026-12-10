@@ -71,6 +71,9 @@ const getHnswlib = async () => {
 const spaceFor = (metric: DistanceMetric): string =>
   metric === 'euclidean' ? 'l2' : metric === 'dot' ? 'ip' : 'cosine'
 
+/**
+ * In-process HNSWLib vector store with an in-memory sidecar for records and metadata filtering.
+ */
 export class HnswlibVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -89,7 +92,10 @@ export class HnswlibVectorStore extends BaseVectorStore {
     return this.options as HnswlibVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

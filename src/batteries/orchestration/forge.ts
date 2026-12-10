@@ -148,14 +148,22 @@ type WireNodeRef = {
  */
 type WireParamRef = { [PARAM_KEY]: { path: string } }
 
-/** True when `value` is the wire form of a {@link NodeRef} — exactly the one reserved key. */
+/**
+ * True when `value` is the wire form of a {@link NodeRef} — exactly the one reserved key.
+ * @param value - Wire value to inspect.
+ * @returns Whether it has the node reference wrapper shape.
+ */
 const isWireNodeRef = (value: unknown): value is WireNodeRef =>
   isObject(value) &&
   Object.keys(value).length === 1 &&
   Object.prototype.hasOwnProperty.call(value, REF_KEY) &&
   isObject((value as Record<string, unknown>)[REF_KEY])
 
-/** True when `value` is the wire form of a {@link ParamRef} — exactly the one reserved key. */
+/**
+ * True when `value` is the wire form of a {@link ParamRef} — exactly the one reserved key.
+ * @param value - Wire value to inspect.
+ * @returns Whether it has the parameter reference wrapper shape.
+ */
 const isWireParamRef = (value: unknown): value is WireParamRef =>
   isObject(value) &&
   Object.keys(value).length === 1 &&
@@ -165,13 +173,19 @@ const isWireParamRef = (value: unknown): value is WireParamRef =>
 /**
  * Rebuild a real {@link NodeRef} instance from its wire form, carrying `branchId` through
  * unchanged (it is itself an encodable record on the wire — the IR type is structural).
+ * @param w - Wire node reference.
+ * @returns Hydrated node reference instance.
  */
 const hydrateNodeRef = (w: WireNodeRef): NodeRef => {
   const b = w[REF_KEY]
   return new NodeRef(b.node, b.select, b.path, b.branchId as NodeRef['branchId'])
 }
 
-/** Rebuild a real {@link ParamRef} instance from its wire form. */
+/**
+ * Rebuild a real {@link ParamRef} instance from its wire form.
+ * @param w - Wire parameter reference.
+ * @returns Hydrated parameter reference instance.
+ */
 const hydrateParamRef = (w: WireParamRef): ParamRef => new ParamRef(w[PARAM_KEY].path)
 
 /**
@@ -195,6 +209,8 @@ const hydrateParamRef = (w: WireParamRef): ParamRef => new ParamRef(w[PARAM_KEY]
  * is here for the same reason: `isObject` is true for `Date`, `Map`, `Set`, `RegExp` and typed
  * arrays, so rebuilding "an object" from `Object.keys` flattens every one of them. A `Date` has no
  * enumerable own keys, so it comes back `{}` — the staged argument is simply gone.
+ * @param v - Value to inspect.
+ * @returns Whether the value is a plain record.
  */
 const isPlainRecord = (v: unknown): v is Record<string, unknown> => {
   if (v === null || typeof v !== 'object') return false
@@ -307,6 +323,9 @@ const mintOp = (
 
 /**
  * Read the plan's current revision (the number of folded ops), seeding op lamports from it.
+ * @param store - Plan store to read.
+ * @param planId - Plan whose revision is needed.
+ * @returns Current revision number.
  *
  * @remarks
  * A fresh plan is at revision 0; the first authoring op makes revision 1. Used so each minted op
@@ -318,15 +337,27 @@ const currentRevision = async (store: PlanStore, planId: PlanId): Promise<number
 }
 
 // ─── prose helpers ───────────────────────────────────────────────────────────
-/** Render a plan as model-audience, as-planned prose. */
+/**
+ * Render a plan as model-audience, as-planned prose.
+ * @param view - Folded plan to render.
+ * @returns Model-facing plan prose.
+ */
 const renderModel = (view: RawPlanView): string =>
   renderPlan(view, { audience: 'model', view: 'as_planned' })
 
-/** Render a plan as operator-audience, as-planned prose — the approval-gate view. */
+/**
+ * Render a plan as operator-audience, as-planned prose — the approval-gate view.
+ * @param view - Folded plan to render.
+ * @returns Operator-facing approval prose.
+ */
 const renderOperator = (view: RawPlanView): string =>
   renderPlan(view, { audience: 'operator', view: 'as_planned' })
 
-/** Format a non-empty issue list as prose; an empty list yields a clean confirmation line. */
+/**
+ * Format a non-empty issue list as prose; an empty list yields a clean confirmation line.
+ * @param issues - Plan issues to render.
+ * @returns Human-readable issue summary.
+ */
 const renderIssues = (issues: readonly PlanIssue[]): string => {
   if (issues.length === 0) return 'No issues.'
   const lines = issues.map((i) => {
@@ -636,6 +667,11 @@ export function forgeOrchestrationTools(
   /**
    * Register a tool under its default name, applying any override and appending the
    * {@link NODE_VOCABULARY} to the description so the graph grammar is never guessed.
+   * @param defaultName - Default tool name used to look up overrides.
+   * @param description - Tool purpose shown to the model.
+   * @param schema - Input validation schema.
+   * @param handler - Operation invoked with validated arguments and context.
+   * @param mutating - Whether the tool requires the mutation gate.
    */
   const make = (
     defaultName: string,

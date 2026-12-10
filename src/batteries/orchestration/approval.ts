@@ -187,6 +187,9 @@ export async function approvePlan(
 
 /**
  * Order-insensitive comparison of two canonical authority claim collections.
+ * @param a - First canonical claim collection.
+ * @param b - Second canonical claim collection.
+ * @returns Whether the collections contain the same claims.
  *
  * Both inputs are expected to be canonical (de-duplicated), so equality is determined by matching
  * multiset membership; each key is consumed once to catch a duplicate on either side.
@@ -203,19 +206,32 @@ function setEquals(a: AuthorityClaim[], b: AuthorityClaim[]): boolean {
   return remaining.size === 0
 }
 
-/** Lexicographic ordering: capability, then scope, then verb. */
+/**
+ * Lexicographic ordering: capability, then scope, then verb.
+ * @param a - First claim to compare.
+ * @param b - Second claim to compare.
+ * @returns The ordering of the two claims.
+ */
 function compareClaims(a: AuthorityClaim, b: AuthorityClaim): number {
   if (a.capability !== b.capability) return a.capability < b.capability ? -1 : 1
   if (a.scope !== b.scope) return a.scope < b.scope ? -1 : 1
   return a.verb < b.verb ? -1 : a.verb > b.verb ? 1 : 0
 }
 
-/** NUL-joined key uniquely identifying one claim triple. */
+/**
+ * NUL-joined key uniquely identifying one claim triple.
+ * @param claim - Claim to identify.
+ * @returns Its canonical key.
+ */
 function claimKey(claim: AuthorityClaim): string {
   return `${claim.capability}\u0000${claim.scope}\u0000${claim.verb}`
 }
 
-/** The authority claims carried by a node, if it is a `call` node; otherwise `undefined`. */
+/**
+ * The authority claims carried by a node, if it is a `call` node; otherwise `undefined`.
+ * @param node - Plan node to inspect.
+ * @returns Valid call claims, or undefined for a non-call node.
+ */
 function callAuthority(node: PlanNode): AuthorityClaim[] | undefined {
   if (node.kind !== 'call') return undefined
   // Defensive, BYO-store hardening: a folded definition that is not a well-shaped object yields
@@ -226,7 +242,11 @@ function callAuthority(node: PlanNode): AuthorityClaim[] | undefined {
   return raw.filter(isClaimShape)
 }
 
-/** True when `value` is a well-shaped claim, so a malformed definition cannot crash the fold. */
+/**
+ * True when `value` is a well-shaped claim, so a malformed definition cannot crash the fold.
+ * @param value - Candidate claim to inspect.
+ * @returns Whether the candidate has valid claim fields.
+ */
 function isClaimShape(value: unknown): value is AuthorityClaim {
   if (!isObject(value)) return false
   return (
@@ -237,12 +257,21 @@ function isClaimShape(value: unknown): value is AuthorityClaim {
   )
 }
 
-/** Type guard for the five discrete verbs. Verbs are independent; nothing nested hides here. */
+/**
+ * Type guard for the five discrete verbs. Verbs are independent; nothing nested hides here.
+ * @param v - Verb to check.
+ * @returns Whether the verb is supported.
+ */
 function validVerb(v: string): v is AuthorityVerb {
   return v === 'list' || v === 'read' || v === 'create' || v === 'update' || v === 'delete'
 }
 
-/** The `alreadyLive` short-circuit: live claims are reported as already granted and skipped. */
+/**
+ * The `alreadyLive` short-circuit: live claims are reported as already granted and skipped.
+ * @param claim - Claim to check.
+ * @param alreadyLive - Optional callback identifying already granted claims.
+ * @returns Whether the claim is already live.
+ */
 function _isLive(claim: AuthorityClaim, alreadyLive?: (c: AuthorityClaim) => boolean): boolean {
   return alreadyLive !== undefined && alreadyLive(claim)
 }

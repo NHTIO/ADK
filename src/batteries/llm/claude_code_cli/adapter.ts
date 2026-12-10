@@ -93,6 +93,8 @@ type OutboundContentBlock =
  * multi-file battery uses), so it compiles to `dist/batteries/llm/claude_code_cli/adapter.mjs` —
  * three directories below the package root, where the wrapper (an explicit, un-tagged
  * `vite.config.mts` entry key) compiles to `dist/claude-code-cli-wrapper.mjs`.
+ *
+ * @returns The filesystem path of the bundled wrapper asset.
  */
 export const resolveDefaultWrapperPath = (): string => {
   // `typeof require === 'function'` alone is not a safe CJS-vs-ESM discriminator: rolldown's ESM
@@ -124,6 +126,9 @@ export const resolveDefaultWrapperPath = (): string => {
  * barrel, and a module-scope Node-builtin import would throw at import time there. Any failure to
  * even acquire `node:fs` (e.g. a hostile/exotic runtime) is treated as "does not exist" rather
  * than propagating, since this is only ever used to pick between fallback candidates.
+ *
+ * @param path - Candidate filesystem path to inspect.
+ * @returns Whether the path exists and the filesystem probe succeeded.
  */
 const existsOnDisk = async (path: string): Promise<boolean> => {
   try {
@@ -218,6 +223,10 @@ interface SelfReferenceResolutionSeams {
  * launch-directory-dependent value that has no necessary relationship to where the bundle — or
  * `@nhtio/adk` — actually live. Failing clearly and pointing at `wrapperPath` is a better outcome
  * than a resolution that silently varies with the process's current working directory.
+ *
+ * @param wrapperBasename - Wrapper asset filename next to the package entry.
+ * @param seams - Optional resolver overrides for testing.
+ * @returns The resolved path when found and the candidates or failures tried.
  */
 const resolveWrapperPathViaSelfReference = async (
   wrapperBasename: string,
@@ -322,6 +331,9 @@ interface WrapperPathResolutionSeams {
  * `node_modules/@nhtio/adk` is no longer reachable), or an Electron app that prunes/asar-packs
  * `@nhtio/adk` out of its final package, is NOT covered by either branch and needs the explicit
  * `wrapperPath` option — which is exactly what the thrown error's message directs the caller to.
+ *
+ * @param seams - Optional resolver and filesystem overrides for testing.
+ * @returns The first existing wrapper path.
  */
 const resolveWrapperPathWithFallback = async (
   seams: WrapperPathResolutionSeams = {}
@@ -499,6 +511,9 @@ const nowIso = (): string => new Date().toISOString()
  * prevent. A hostile thrown value can defeat BOTH `JSON.stringify` and `String` (a `Proxy` with a
  * throwing trap, or an object whose `toJSON` and `toString` both throw) and can even make the
  * `isError` guard itself throw, so each step is guarded and the last resort is a fixed string.
+ *
+ * @param value - Thrown value to normalize.
+ * @returns An error suitable for use as an exception cause.
  */
 const toErrorCause = (value: unknown): Error => {
   try {
@@ -530,6 +545,10 @@ const toErrorCause = (value: unknown): Error => {
  * the per-call `requestId`. Identical repeat calls must share this checksum: it feeds
  * `DispatchContext`'s own `#toolCallChecksums` loop-detection counter and cross-bus correlation,
  * neither of which can see a repeat if every call gets a unique value.
+ *
+ * @param tool - Name of the invoked tool.
+ * @param args - Arguments supplied to the invocation.
+ * @returns The canonical SHA-256 checksum for the call.
  */
 const computeChecksum = (tool: string, args: unknown): string =>
   sha256(canonicalStringify({ tool, args }))
@@ -636,6 +655,8 @@ export class ClaudeCodeCliAdapter {
   readonly #baseline: ClaudeCodeCliAdapterOptions
 
   /**
+   * Creates an adapter with validated baseline options.
+   *
    * @param options - Constructor-baseline options. Re-validated on every iteration after
    *   per-dispatch and per-iteration overrides are layered in.
    * @throws {@link @nhtio/adk/batteries/llm/claude_code_cli!E_INVALID_CLAUDE_CODE_CLI_OPTIONS} when
@@ -648,6 +669,9 @@ export class ClaudeCodeCliAdapter {
   /**
    * Returns a {@link @nhtio/adk!DispatchExecutorFn} bound to this adapter's baseline plus optional
    * executor-scope overrides.
+   *
+   * @param overrides - Optional executor-scope options layered above the baseline.
+   * @returns An executor bound to this adapter.
    */
   executor(overrides?: Partial<ClaudeCodeCliAdapterOptions>): DispatchExecutorFn {
     const baseline = this.#baseline
@@ -1736,6 +1760,9 @@ export class ClaudeCodeCliAdapter {
 
   /**
    * Returns `true` when `value` is a {@link ClaudeCodeCliAdapter} instance.
+   *
+   * @param value - Value to test for adapter identity.
+   * @returns Whether the value is a Claude Code CLI adapter.
    */
   public static isClaudeCodeCliAdapter(value: unknown): value is ClaudeCodeCliAdapter {
     return isInstanceOf(value, 'ClaudeCodeCliAdapter', ClaudeCodeCliAdapter)

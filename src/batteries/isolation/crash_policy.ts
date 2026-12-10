@@ -54,6 +54,7 @@ export interface CrashPolicy {
  * escalates.
  *
  * @param options - See {@link CrashPolicyOptions}.
+ * @returns A policy tracking recent crashes and deciding whether to respawn.
  */
 export const createCrashPolicy = (options: CrashPolicyOptions = {}): CrashPolicy => {
   const windowMs = options.windowMs ?? DEFAULT_CRASH_POLICY_WINDOW_MS

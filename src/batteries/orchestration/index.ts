@@ -293,6 +293,7 @@ const requireEncoder = async (): Promise<void> => {
  * {@link E_ORCH_CELL_UNAVAILABLE}. A cell's own `load()` already maps an import failure to that
  * error; this wrapper additionally guards a cell whose `load` is missing or throws a non-named
  * error, so construction fails with a named error regardless of which path the failure took.
+ * @param cell - Evaluator cell to load.
  *
  * @internal
  */
@@ -315,6 +316,9 @@ const loadCell = async (cell: PredicateEvaluator): Promise<void> => {
  * Merge evaluator cells by `id`: a per-run cell replaces the configured one with the same id,
  * others survive. A run legitimately swaps one cell while keeping the rest, so the merge is
  * cell-by-cell rather than wholesale.
+ * @param configured - Evaluators configured at construction.
+ * @param perRun - Optional per-run replacements.
+ * @returns Merged evaluators keyed by cell identity.
  *
  * @internal
  */
@@ -334,6 +338,11 @@ const mergeEvaluators = (
  * Resolve freeze inputs field-by-field against the construction defaults, merging `evaluators`
  * by cell id and replacing `invocable` wholesale. Returns the fully-resolved
  * {@link FreezeInputs} that `validation.ts`'s internal `freezePlan` expects.
+ * @param defaults - Construction-time freeze defaults.
+ * @param defaults.invocable - Default invocable tool allowlist.
+ * @param defaults.evaluators - Default predicate evaluators.
+ * @param override - Optional freeze-specific overrides.
+ * @returns Resolved freeze inputs.
  *
  * @internal
  */
@@ -349,6 +358,9 @@ const resolveFreezeInputs = (
  * Resolve per-run options against the construction `deps`, applying the same field-by-field
  * precedence: per-run wins, `evaluators` merge by cell id, everything else replaces wholesale.
  * The result is the `RunOptions` passed to the executor's internal `executePlan`.
+ * @param deps - Construction-time run dependencies.
+ * @param options - Per-run options and overrides.
+ * @returns Resolved options for the executor.
  *
  * @internal
  */

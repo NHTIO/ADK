@@ -73,12 +73,21 @@ import type {
  * distinction the fold (`ops.ts`) and the encoder's key-sorting make: every encoder-owned value
  * (`Date`, `RegExp`, `Map`, `Set`, typed arrays, and the `NodeRef`/`ParamRef` instances) has a
  * non-plain prototype, so this is exactly the set whose keys substitution is allowed to walk.
+ * @param v - Value to inspect.
+ * @returns Whether the value is a plain object.
  */
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   isObject(v) &&
   (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
 
-/** Every distinct simple path `fromId → … → toId` as node-id sequences; truncated at a hard cap. */
+/**
+ * Every distinct simple path `fromId → … → toId` as node-id sequences; truncated at a hard cap.
+ * @param nodes - Template nodes available to traverse.
+ * @param edges - Directed template edges.
+ * @param fromId - Starting node identifier.
+ * @param toId - Destination node identifier.
+ * @returns Simple routes between the endpoints.
+ */
 const simpleRoutesFrom = (
   nodes: readonly TemplateNode[],
   edges: readonly PlanEdge[],
@@ -113,7 +122,11 @@ const simpleRoutesFrom = (
 /** The cap on distinct simple routes `simpleRoutesFrom` enumerates before giving up. */
 const MAX_ROUTES = 10_000
 
-/** The single `entry` node of a template, or `undefined` when there is none or more than one. */
+/**
+ * The single `entry` node of a template, or `undefined` when there is none or more than one.
+ * @param nodes - Template nodes to inspect.
+ * @returns The unique entry, if present.
+ */
 const singleEntry = (nodes: readonly TemplateNode[]): TemplateNode | undefined => {
   const entries = nodes.filter((n) => n.kind === 'entry')
   return entries.length === 1 ? entries[0] : undefined
@@ -122,6 +135,10 @@ const singleEntry = (nodes: readonly TemplateNode[]): TemplateNode | undefined =
 /**
  * True when the node with id `rid` is a `call` declaring `path` in `declassifies`. Only a `call`
  * node can declassify (the sanctioned sanitisation point); every other kind never clears taint.
+ * @param nodes - Template nodes to inspect.
+ * @param rid - Candidate declassifying node identifier.
+ * @param path - Field path to check.
+ * @returns Whether the call declares the path declassified.
  */
 const nodeDeclassifies = (nodes: readonly TemplateNode[], rid: NodeId, path: string): boolean =>
   nodes.some((n) => {
@@ -130,7 +147,12 @@ const nodeDeclassifies = (nodes: readonly TemplateNode[], rid: NodeId, path: str
     return Array.isArray(def.declassifies) && pathIsDeclared(def.declassifies as string[], path)
   })
 
-/** The `DeclaredField` whose `path` equals `path`, or `undefined`. */
+/**
+ * The `DeclaredField` whose `path` equals `path`, or `undefined`.
+ * @param params - Declared parameter fields.
+ * @param path - Field path to find.
+ * @returns The matching declaration, if any.
+ */
 const declaredFieldByPath = (
   params: readonly DeclaredField[],
   path: string
@@ -140,11 +162,18 @@ const declaredFieldByPath = (
  * True when a literal path equals, extends, or is a prefix of a declared field path — the same
  * prefix semantics the freeze validator uses for `NodeRef.path`, applied here to `declassifies`
  * coverage.
+ * @param declared - Declared field paths.
+ * @param path - Path to check against them.
+ * @returns Whether a declared path overlaps the candidate.
  */
 const pathIsDeclared = (declared: readonly string[], path: string): boolean =>
   declared.some((p) => p === path || p.startsWith(path + '.') || path.startsWith(p + '.'))
 
-/** Recursively collect every `ParamRef` in a staged value, in first-encountered order. */
+/**
+ * Recursively collect every `ParamRef` in a staged value, in first-encountered order.
+ * @param value - Staged value to traverse.
+ * @param out - Collection receiving references.
+ */
 const collectParamRefs = (value: unknown, out: ParamRef[]): void => {
   if (ParamRef.isParamRef(value)) {
     out.push(value)
@@ -175,6 +204,9 @@ const collectParamRefs = (value: unknown, out: ParamRef[]): void => {
  * arrays, `Map`s and `Set`s are walked; every other encoder-owned value (`NodeRef`, `Date`,
  * `RegExp`, typed arrays, bigint, luxon values) rides through by reference untouched. After this,
  * no `ParamRef` remains, so a substituted definition is an ordinary value in the `ArgValue` domain.
+ * @param value - Staged value containing parameter references.
+ * @param args - Concrete arguments keyed by parameter path.
+ * @returns Substituted value with supported containers copied.
  */
 const substituteParamRefs = (value: unknown, args: Record<string, EncodableValue>): unknown => {
   if (ParamRef.isParamRef(value)) return args[value.path]
@@ -199,6 +231,9 @@ const substituteParamRefs = (value: unknown, args: Record<string, EncodableValue
  * Validate the `args` map against the template's declared `params`, naming the offending param and
  * what was expected. Returns `{ok: true, values}` with the concrete per-param values on success,
  * or `{ok: false, detail}` on the first failure.
+ * @param params - Declared template parameters.
+ * @param args - Supplied argument values.
+ * @returns Validated arguments or a description of the first failure.
  */
 const checkArgs = (
   params: readonly DeclaredField[],
@@ -222,7 +257,11 @@ const checkArgs = (
   return { ok: true, values: args }
 }
 
-/** A human phrase for what a declared field expects. */
+/**
+ * A human phrase for what a declared field expects.
+ * @param field - Field declaration to describe.
+ * @returns Human-readable expected value description.
+ */
 const describe = (field: DeclaredField): string => {
   switch (field.type) {
     case 'string':
@@ -238,7 +277,11 @@ const describe = (field: DeclaredField): string => {
   }
 }
 
-/** A short human phrase for an actual argument value, for error detail text. */
+/**
+ * A short human phrase for an actual argument value, for error detail text.
+ * @param value - Supplied argument to describe.
+ * @returns Short description of the value.
+ */
 const describeValue = (value: unknown): string => {
   if (typeof value === 'string')
     return JSON.stringify(value.length > 40 ? value.slice(0, 40) + '…' : value)
@@ -246,7 +289,12 @@ const describeValue = (value: unknown): string => {
   return typeof value
 }
 
-/** Whether a raw value satisfies a declared field's type and enum membership. */
+/**
+ * Whether a raw value satisfies a declared field's type and enum membership.
+ * @param field - Field constraints to enforce.
+ * @param value - Argument value to check.
+ * @returns Whether the value meets the constraints.
+ */
 const typeMatches = (field: DeclaredField, value: EncodableValue | undefined): boolean => {
   if (value === undefined) return false
   switch (field.type) {
@@ -263,7 +311,11 @@ const typeMatches = (field: DeclaredField, value: EncodableValue | undefined): b
   }
 }
 
-/** UTF-8 byte length of a string — the unit `maxBytes` is expressed in. */
+/**
+ * UTF-8 byte length of a string — the unit `maxBytes` is expressed in.
+ * @param s - String to measure.
+ * @returns Its UTF-8 byte count.
+ */
 const byteLength = (s: string): number => {
   let bytes = 0
   for (let i = 0; i < s.length; i++) {

@@ -262,7 +262,13 @@ const PURE_STEPS: ReadonlyArray<[string, StepImpl]> = [
   ...IMAGE_AUDIO_STEPS,
 ]
 
-/** Resolve one engine entry: invoke a resolver, unwrap `{default}`, guard-check the result. */
+/**
+ * Resolve one engine entry: invoke a resolver, unwrap `{default}`, guard-check the result.
+ *
+ * @param entry - Engine instance or resolver supplied in configuration.
+ * @param index - Configuration index used in error messages.
+ * @returns The resolved, structurally validated engine.
+ */
 const resolveEngine = async (
   entry: EngineResolver<MediaEngine>,
   index: number

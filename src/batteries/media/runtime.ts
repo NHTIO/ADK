@@ -188,7 +188,14 @@ export const executePlan = async (
   return result
 }
 
-/** Run one step: interceptor onion (fresh runner) terminating in the implementation. */
+/**
+ * Run one step: interceptor onion (fresh runner) terminating in the implementation.
+ *
+ * @param ctx - Step execution context.
+ * @param impl - Step implementation called after the interceptors.
+ * @param use - Ordered step interceptors.
+ * @returns The validated step result.
+ */
 const runStep = async (
   ctx: StepContext,
   impl: StepImpl,
@@ -207,7 +214,13 @@ const runStep = async (
   )
 }
 
-/** Validate a step implementation's output shape at the boundary. */
+/**
+ * Validate a step implementation's output shape at the boundary.
+ *
+ * @param ctx - Current step context for error reporting.
+ * @param result - Implementation result to inspect.
+ * @returns The result when its shape is valid.
+ */
 const validated = (ctx: StepContext, result: StepResult): StepResult => {
   const bad = (msg: string): never => {
     throw new E_MEDIA_STEP_FAILED([ctx.step.verb, `implementation returned ${msg}`])
@@ -229,13 +242,24 @@ const validated = (ctx: StepContext, result: StepResult): StepResult => {
   return bad('an unknown result kind')
 }
 
-/** Filename for an R-step's materialized text payload. */
+/**
+ * Filename for an R-step's materialized text payload.
+ *
+ * @param filename - Original media filename.
+ * @returns The filename with a text extension.
+ */
 const materializedName = (filename: string): string => {
   const dot = filename.lastIndexOf('.')
   const base = dot > 0 ? filename.slice(0, dot) : filename
   return `${base}.txt`
 }
 
-/** Convenience: read a step arg with a typed cast (validation already ran). */
+/**
+ * Convenience: read a step arg with a typed cast (validation already ran).
+ *
+ * @param step - Validated step containing the argument.
+ * @param name - Argument name to read.
+ * @returns The argument value, or undefined when absent.
+ */
 export const argOf = <T extends MediaArgValue>(step: MediaStep, name: string): T | undefined =>
   step.args[name] as T | undefined

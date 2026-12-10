@@ -26,7 +26,7 @@ import type { ReaderDescriptor } from '../contracts/reader_descriptor'
  * the handler's serialised output. The variadic rest parameter accommodates subclass-specific
  * constructor arguments (e.g. `SpooledJsonArtifact(reader, format?)`).
  *
- * @typeParam A - The {@link SpooledArtifact} subtype the constructor produces.
+ * @template A - The {@link SpooledArtifact} subtype the constructor produces.
  */
 export type SpooledArtifactConstructor<A extends SpooledArtifact = SpooledArtifact> = new (
   reader: SpoolReader,
@@ -119,6 +119,8 @@ const noArgsSchema = validator.object<Record<string, never>>({})
  * Collect artifact IDs from the current turn's tool calls and retrievables that are instances of a specific artifact class.
  *
  * @param ctx - The dispatch context containing tool calls and retrievables.
+ * @param ctx.turnToolCalls Tool calls whose results may contain artifacts.
+ * @param ctx.turnRetrievables Retrievables whose content may contain artifacts.
  * @param requires - The artifact class constructor to filter by.
  * @returns An array of unique artifact IDs matching the specified class, with collision detection.
  * @throws {@link @nhtio/adk!E_ARTIFACT_ID_COLLISION} when the same ID appears in both tool calls and retrievables.
@@ -153,6 +155,8 @@ export function collectArtifactCompatibleIds(
  * Resolve an artifact by ID from the current turn's tool calls or retrievables, with type narrowing.
  *
  * @param ctx - The dispatch context containing tool calls and retrievables.
+ * @param ctx.turnToolCalls Tool calls whose results may contain artifacts.
+ * @param ctx.turnRetrievables Retrievables whose content may contain artifacts.
  * @param id - The artifact ID to resolve.
  * @param requires - The artifact class constructor to narrow by; only artifacts of this type are returned.
  * @returns The resolved artifact and its source (tool call or retrievable), or undefined if not found.
@@ -317,6 +321,7 @@ export class SpooledArtifact {
   #sizeHints: { byteLength: number; lineCount: number } | undefined
 
   /**
+   * Construct an artifact backed by a spool reader.
    * @param reader - The backing store to read from.
    * @throws {@link @nhtio/adk!E_NOT_A_SPOOL_READER} when `reader` does not implement {@link @nhtio/adk!SpoolReader}.
    */
@@ -554,6 +559,8 @@ export class SpooledArtifact {
    * Cache producer-computed size metadata for synchronous handle estimation.
    *
    * @param hints - The byte length and line count of the backing content.
+   * @param hints.byteLength Size of the backing content in bytes.
+   * @param hints.lineCount Number of lines in the backing content.
    * @internal
    */
   _setSizeHints(hints: { byteLength: number; lineCount: number }): void {

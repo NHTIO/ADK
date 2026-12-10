@@ -23,7 +23,14 @@ const fail = (engine: string, index: number, reason: string): never => {
   ])
 }
 
-/** Validate one declared capability, including the runtime-only parts of its contract. */
+/**
+ * Validate one declared capability, including the runtime-only parts of its contract.
+ * @param engine - Identifier of the engine declaring the capability.
+ * @param index - Position of the capability in its engine declaration.
+ * @param cap - Untrusted capability value to validate and normalize.
+ * @param kind - Capability category whose method contract is required.
+ * @returns Validated capability with normalized scope and needs.
+ */
 const validateCapability = (engine: string, index: number, cap: any, kind: string): any => {
   if (!cap || typeof cap !== 'object' || Array.isArray(cap))
     fail(engine, index, `${kind} capability must be an object`)
@@ -75,7 +82,12 @@ const validateCapability = (engine: string, index: number, cap: any, kind: strin
   return cap
 }
 
-/** Duck-type guard for a complete engine declaration. */
+/**
+ * Duck-type guard for a complete engine declaration.
+ * @param engine - Candidate value to check as a development engine.
+ * @param engineIndex - Position used to identify malformed engines without an id.
+ * @returns Whether the value satisfies the engine declaration shape.
+ */
 const implementsDevEngine = (engine: unknown, engineIndex: number): engine is DevEngine => {
   const value = engine as any
   const name = value && typeof value.id === 'string' ? value.id : `index ${engineIndex}`
@@ -90,7 +102,12 @@ const implementsDevEngine = (engine: unknown, engineIndex: number): engine is De
   return true
 }
 
-/** Build a declaration-only, stateless development engine registry. */
+/**
+ * Build a declaration-only, stateless development engine registry.
+ * @param engines - Engine declarations to validate and register.
+ * @param selection - Middleware functions that arbitrate ambiguous candidates.
+ * @returns Registry exposing capability probes and candidate selection.
+ */
 export const buildDevRegistry = (
   engines: readonly DevEngine[],
   selection: readonly any[] = []

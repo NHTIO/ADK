@@ -31,7 +31,11 @@ export interface PlanGraphView {
   edges: readonly PlanEdge[]
 }
 
-/** Normalise a `RawPlanView` or a structural subset to the minimal view. */
+/**
+ * Normalise a `RawPlanView` or a structural subset to the minimal view.
+ * @param view - Graph view to normalize.
+ * @returns The structural graph view.
+ */
 const asView = (view: RawPlanView | PlanGraphView): PlanGraphView => view
 
 // ── shape guards ─────────────────────────────────────────────────────────────
@@ -412,14 +416,24 @@ export const immediateDominator = (
   return idom
 }
 
-/** Intersection of two sets. */
+/**
+ * Intersection of two sets.
+ * @param a - First set.
+ * @param b - Second set.
+ * @returns Members present in both sets.
+ */
 const intersect = <T>(a: Set<T>, b: Set<T>): Set<T> => {
   const out = new Set<T>()
   for (const v of a) if (b.has(v)) out.add(v)
   return out
 }
 
-/** Set equality. */
+/**
+ * Set equality.
+ * @param a - First set.
+ * @param b - Second set.
+ * @returns Whether both sets have the same members.
+ */
 const setsEqual = <T>(a: Set<T>, b: Set<T>): boolean => {
   if (a.size !== b.size) return false
   for (const v of a) if (!b.has(v)) return false

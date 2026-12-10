@@ -255,6 +255,8 @@ export class Thought {
   #updatedAt: DateTime
 
   /**
+   * Creates a validated reasoning record, including optional replay payload.
+   *
    * @param raw - The raw thought input validated against `rawThoughtSchema`.
    * @throws {@link @nhtio/adk!E_INVALID_INITIAL_THOUGHT_VALUE} when `raw` does not satisfy the schema.
    */

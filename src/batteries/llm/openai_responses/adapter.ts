@@ -389,6 +389,8 @@ export class OpenAIResponsesAdapter {
   readonly #baseline: OpenAIResponsesAdapterOptions
 
   /**
+   * Creates an adapter with validated baseline options.
+   *
    * @param options - Constructor-baseline options. Re-validated on every iteration after
    *   per-dispatch and per-iteration overrides are layered in.
    * @throws {@link E_INVALID_OPENAI_RESPONSES_OPTIONS} when `options` does not satisfy

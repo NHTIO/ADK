@@ -59,17 +59,34 @@ const TERMINAL_TOKENS: ReadonlySet<string> = new Set([
   'images',
 ])
 
-/** Normalize a MIME type for comparison (lowercase, parameters stripped). */
+/**
+ * Normalize a MIME type for comparison (lowercase, parameters stripped).
+ *
+ * @param mimeType - MIME type to normalize.
+ * @returns The normalized MIME type without parameters.
+ */
 const normalizeMime = (mimeType: string): string => mimeType.toLowerCase().split(';')[0].trim()
 
-/** `true` when `mime` matches `pattern` (exact, or a `family/*` wildcard). */
+/**
+ * Test whether `mime` matches `pattern` (exact, or a `family/*` wildcard).
+ *
+ * @param pattern - Exact MIME type or family wildcard to match.
+ * @param mime - Normalized MIME type to test.
+ * @returns Whether the pattern matches the MIME type.
+ */
 const matchesMime = (pattern: string, mime: string): boolean => {
   const p = pattern.toLowerCase()
   if (p.endsWith('/*')) return mime.startsWith(p.slice(0, -1))
   return p === mime
 }
 
-/** `true` when any pattern in `patterns` matches `mime`. */
+/**
+ * Test whether any pattern in `patterns` matches `mime`.
+ *
+ * @param patterns - MIME patterns to test.
+ * @param mime - Normalized MIME type to match.
+ * @returns Whether at least one pattern matches.
+ */
 const matchesAny = (patterns: readonly string[], mime: string): boolean =>
   patterns.some((p) => matchesMime(p, mime))
 
@@ -175,7 +192,12 @@ interface ConvertHop {
   to: string
 }
 
-/** The mutate operations requested by a fused request. */
+/**
+ * Collect the mutate operations requested by a fused request.
+ *
+ * @param request - Fused mutation request to inspect.
+ * @returns Operation names required by the request.
+ */
 const requestedOps = (request: MutateRequest): string[] => {
   const ops: string[] = []
   if (request.resize) ops.push('resize')

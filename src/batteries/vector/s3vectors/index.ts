@@ -106,6 +106,9 @@ const scoreFromDistance = (distance: number, metric: DistanceMetric): number => 
   }
 }
 
+/**
+ * Vector store backed by indexes in an existing S3 Vectors bucket, with local metadata filtering.
+ */
 export class S3VectorsVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -192,7 +195,10 @@ export class S3VectorsVectorStore extends BaseVectorStore {
     }
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

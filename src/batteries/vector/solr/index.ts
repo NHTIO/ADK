@@ -42,6 +42,9 @@ export interface SolrVectorStoreOptions extends BaseVectorStoreOptions {
 const simFn = (metric: DistanceMetric): string =>
   metric === 'euclidean' ? 'euclidean' : metric === 'dot' ? 'dot_product' : 'cosine'
 
+/**
+ * Vector store backed by existing Solr cores, using dense-vector fields and KNN queries.
+ */
 export class SolrVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -60,7 +63,10 @@ export class SolrVectorStore extends BaseVectorStore {
     return this.options as SolrVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined' && typeof fetch === 'function'
   }

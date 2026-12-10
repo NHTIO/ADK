@@ -88,6 +88,10 @@ const asArgsObject = (value: unknown): Record<string, JsonValue> =>
 /**
  * Remove a set of `[start, end)` spans from `text` (descending by start so offsets stay valid),
  * collapse the resulting whitespace seams, and trim.
+ *
+ * @param text - Original model output.
+ * @param spans - Character ranges to remove.
+ * @returns Remaining text with whitespace seams normalized.
  */
 const removeSpans = (text: string, spans: Array<[number, number]>): string => {
   let out = text
@@ -97,7 +101,12 @@ const removeSpans = (text: string, spans: Array<[number, number]>): string => {
   return out.replace(/\n{3,}/g, '\n\n').trim()
 }
 
-/** Try to JSON.parse; return undefined on failure (parsers decline rather than throw). */
+/**
+ * Try to JSON.parse; return undefined on failure (parsers decline rather than throw).
+ *
+ * @param s - Candidate JSON text.
+ * @returns The parsed value, or undefined when parsing fails.
+ */
 const tryJsonParse = (s: string): unknown => {
   try {
     return JSON.parse(s)
@@ -113,6 +122,12 @@ const tryJsonParse = (s: string): unknown => {
  * unbalanced (e.g. a truncated stream). This is the brace/bracket scan that makes the marker-anchored
  * parsers robust to embedded markup in argument values — the dominant failure class the red-team panel
  * found in the old lazy/greedy regexes.
+ *
+ * @param text - Text containing the delimited expression.
+ * @param from - Index of the opening delimiter.
+ * @param open - Opening delimiter character.
+ * @param close - Closing delimiter character.
+ * @returns Index of the matching closer, or -1 if unbalanced.
  */
 const scanBalanced = (text: string, from: number, open: string, close: string): number => {
   let depth = 0
@@ -149,6 +164,9 @@ const HERMES_OPEN = '<tool_call>'
  * `</tool_call>` regex), so an embedded `</tool_call>` or `{`/`}` inside a string argument value (e.g.
  * `{"text":"</tool_call>"}`) survives instead of truncating the call. The literal `</tool_call>` close
  * is still consumed for span removal when present immediately after the object.
+ *
+ * @param rawText - Model output to scan for Hermes calls.
+ * @returns Parsed calls and text with their spans removed.
  */
 export const hermesToolCallParser: ToolCallParserFn = (rawText) => {
   const calls: ParsedToolCall[] = []
@@ -216,6 +234,10 @@ const GEMMA_DQUOTE = /["“”]/
  * opaque so structural `{ } [ ]` inside a value never unbalance the scan. String state toggles on any
  * {@link GEMMA_DQUOTE} glyph and on a `<|"|>`/`<|“|>`/`<|”|>` delimiter TOKEN (consumed whole). `from`
  * indexes the opening `{`. Returns the matching close index, or -1 if unterminated.
+ *
+ * @param text - Model output containing the argument block.
+ * @param from - Index of the opening brace.
+ * @returns Index of the matching closer, or -1 if unterminated.
  */
 const scanGemmaArgs = (text: string, from: number): number => {
   let depth = 0
@@ -255,6 +277,10 @@ const scanGemmaArgs = (text: string, from: number): number => {
  * delimiter is either the 5-char `<|"|>` / `<|“|>` / `<|”|>` special-token placeholder the decoder leaks,
  * a bare curly smart quote `“`/`”`, or a plain ASCII `"`. Returns the delimiter width (5, or 1) or 0 if
  * `block[i]` is not a quote delimiter.
+ *
+ * @param block - Argument block to inspect.
+ * @param i - Index of the possible delimiter.
+ * @returns Delimiter width, or zero if no delimiter is present.
  */
 const gemmaQuoteDelimiterWidth = (block: string, i: number): number => {
   if (
@@ -283,6 +309,9 @@ const gemmaQuoteDelimiterWidth = (block: string, i: number): number => {
  * sometimes emits) becomes one `"` instead of `"""` (which JSON.parse reads as an empty string `""`
  * followed by garbage). Verified against a real E2B `provide_answer{answer:"""# …}` capture that failed
  * to parse and surfaced as `E_LLM_EXECUTION_EXECUTOR_ERROR`.
+ *
+ * @param block - Gemma argument block with model-specific delimiters.
+ * @returns Text with canonicalized string delimiters and escaped controls.
  */
 const canonicaliseGemmaStrings = (block: string): string => {
   let out = ''
@@ -332,7 +361,11 @@ const canonicaliseGemmaStrings = (block: string): string => {
 /** A bare scalar token is "already JSON" — a quoted string, a nested `[`/`{` opener, a COMPLETE JSON
  * number, or a literal — and must NOT be re-quoted. Matching a FULL number (not merely a leading digit)
  * is load-bearing: a digit-led non-number like a UUID `1f173d33-…`, a version, or a hash must still be
- * quoted, else the call yields invalid JSON and leaks as prose. */
+ * quoted, else the call yields invalid JSON and leaks as prose.
+ *
+ * @param v - Candidate scalar token.
+ * @returns Whether the token can appear in JSON without added quotes.
+ */
 const isJsonReadyScalar = (v: string): boolean =>
   /^["[{]/.test(v) ||
   /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(v) ||
@@ -345,6 +378,9 @@ const isJsonReadyScalar = (v: string): boolean =>
  * delimiters are already canonical ASCII `"` (see {@link canonicaliseGemmaStrings}), walking it
  * quote-aware so a `:` `,` or word inside a value is left untouched. Tokens already JSON (quoted,
  * number/sign, true/false/null, or a nested `[`/`{`) pass through.
+ *
+ * @param block - Argument block with canonical string delimiters.
+ * @returns The block with bare structural tokens quoted.
  */
 const quoteBareGemmaTokens = (block: string): string => {
   let out = ''
@@ -411,6 +447,9 @@ const quoteBareGemmaTokens = (block: string): string => {
  * produced exactly this shape, which failed JSON.parse → the call was dropped → the turn errored. When the
  * walk ends INSIDE a string, close it (`"`) BEFORE emitting the structural closers, so the (truncated)
  * answer still commits instead of taking the whole turn down.
+ *
+ * @param jsonish - Possibly truncated JSON-like text.
+ * @returns Text with any missing string and structural closers appended.
  */
 const closeUnbalancedJson = (jsonish: string): string => {
   const stack: string[] = []
@@ -444,6 +483,9 @@ const closeUnbalancedJson = (jsonish: string): string => {
  * allowed) — to `identifier:`, walking the block quote-aware so an `=` inside a string value (or a
  * Python-ish `k=v` already handled elsewhere) is left untouched. Runs AFTER string canonicalisation (so
  * `inStr` tracking is reliable) and BEFORE bare-token quoting (so the now-`:` key gets quoted normally).
+ *
+ * @param block - Argument block with canonical string delimiters.
+ * @returns The block with structural key separators normalized.
  */
 const normaliseGemmaKeySeparators = (block: string): string => {
   let out = ''
@@ -479,6 +521,9 @@ const normaliseGemmaKeySeparators = (block: string): string => {
  * to ASCII `"`, normalise a wrong `=` key separator to `:`, quote the bare keys/scalars that remain,
  * then close any dropped `}`/`]` — so a `:` `,` or word inside a value (e.g. a `“Class: TurnRunner”`
  * title) is never mistaken for structure and a model that omits the outer closer still parses.
+ *
+ * @param argsBlock - Gemma argument block to normalize.
+ * @returns The parsed JSON value, or undefined when parsing fails.
  */
 const gemmaArgsToJson = (argsBlock: string): unknown => {
   const canonical = canonicaliseGemmaStrings(argsBlock)
@@ -488,7 +533,15 @@ const gemmaArgsToJson = (argsBlock: string): unknown => {
   return tryJsonParse(balanced)
 }
 
-/** Collect Gemma calls whose heads match `headRe`; brace-scan each arg block. */
+/**
+ * Collect Gemma calls whose heads match `headRe`; brace-scan each arg block.
+ *
+ * @param rawText - Model output to scan.
+ * @param headRe - Pattern identifying candidate call heads.
+ * @param wrapped - Whether the candidates use the Gemma wrapper.
+ * @param allowed - Optional allowlist for ambiguous unprefixed names.
+ * @returns Parsed calls and their source spans.
+ */
 const collectGemmaCalls = (
   rawText: string,
   headRe: RegExp,
@@ -557,6 +610,10 @@ const collectGemmaCalls = (
  * `call:` lead (e.g. `say_i_dont_know{reason: "…"}` — a real E2B/E4B runtime shape), gated on
  * `ctx.toolNames`. Targets the E2B/E4B form only — Gemma 3 (`tool_code` fences) and FunctionGemma
  * (`<start_function_call>`) are out of scope (use a custom {@link ToolCallParserFn}).
+ *
+ * @param rawText - Model output to scan for Gemma calls.
+ * @param ctx - Available tool names used to disambiguate unprefixed calls.
+ * @returns Parsed calls and text with their spans removed.
  */
 export const gemmaToolCallParser: ToolCallParserFn = (rawText, ctx) => {
   // Prefer the wrapped form (anchored, collision-free); fall back to the bare `call:NAME{` form, then to
@@ -598,6 +655,9 @@ const GPT_OSS_CALL = '<|call|>'
  *
  * @remarks The Harmony channel/constrain ordering has a documented upstream template-vs-spec drift;
  * this matches the common ordering. Verify against a real gpt-oss ONNX run when one is available.
+ *
+ * @param rawText - Model output to scan for Harmony calls.
+ * @returns Parsed calls and text with their spans removed.
  */
 export const gptOssToolCallParser: ToolCallParserFn = (rawText) => {
   const calls: ParsedToolCall[] = []
@@ -645,6 +705,9 @@ const SMART_QUOTE_PAIRS: ReadonlyArray<[string, string]> = [
  * Read a single pythonic literal: quoted string (ASCII or smart quotes), number, True/False/None,
  * or a bracketed list of literals (`[a, b]`). Lists recurse so `sources=[“/a”, “/b”]` parses to a
  * real array. Unrecognised tokens fall through to the raw trimmed string.
+ *
+ * @param raw - Literal text to interpret.
+ * @returns The corresponding JSON value or trimmed text.
  */
 const readPythonLiteral = (raw: string): JsonValue => {
   const t = raw.trim()
@@ -667,7 +730,12 @@ const readPythonLiteral = (raw: string): JsonValue => {
   return Number.isFinite(n) ? n : t
 }
 
-/** Split `k=v, k2=v2` on top-level commas (ignores commas inside quotes/brackets). */
+/**
+ * Split `k=v, k2=v2` on top-level commas (ignores commas inside quotes/brackets).
+ *
+ * @param s - Python-style argument text.
+ * @returns Individual top-level argument fragments.
+ */
 const splitPythonArgs = (s: string): string[] => {
   const parts: string[] = []
   let depth = 0
@@ -707,6 +775,9 @@ const splitPythonArgs = (s: string): string[] => {
  * whether a tool is *allowed* is the consumer's call, and the dispatch layer already replies "Tool not
  * found: … Available tools: …" so the model can self-correct. Dropping an unknown-tool call here would
  * hide the request and that feedback loop.
+ *
+ * @param rawText - Model output containing a possible bracketed call list.
+ * @returns Parsed calls and any remaining text.
  */
 export const pythonicToolCallParser: ToolCallParserFn = (rawText) => {
   const t = rawText.trim()
@@ -745,6 +816,10 @@ const BARE_PYTHONIC_CALL_RE = /(?:^|[\s>/])(?:call:)?\s*([A-Za-z_]\w*)\s*\(([^)]
  * this parser is gated HARD: it only claims a call whose callee is a real offered tool
  * (`ctx.toolNames`). That gate is what makes dropping the `[ ]` requirement safe. Runs after the
  * strict bracketed pythonic parser in the `'auto'` order.
+ *
+ * @param rawText - Model output to scan for bare Python-style calls.
+ * @param ctx - Available tool names used to disambiguate calls.
+ * @returns Parsed calls and text with their spans removed.
  */
 export const barePythonicToolCallParser: ToolCallParserFn = (rawText, ctx) => {
   const allowed = new Set(ctx.toolNames)
@@ -774,7 +849,12 @@ export const defaultBarePythonicToolCallParser = barePythonicToolCallParser
 
 // ─── Loose keyed: bare `tool_name` line + `key: value` lines (degenerate small-model form) ────────────
 
-/** Coerce a loose scalar value string into a JSON value (number/bool/null, else the trimmed string). */
+/**
+ * Coerce a loose scalar value string into a JSON value (number/bool/null, else the trimmed string).
+ *
+ * @param raw - Scalar text to interpret.
+ * @returns The parsed scalar or trimmed text.
+ */
 const readLooseScalar = (raw: string): JsonValue => {
   const s = raw.trim().replace(/,\s*$/, '')
   if (s === 'true') return true
@@ -806,6 +886,10 @@ const readLooseScalar = (raw: string): JsonValue => {
  * non-empty line is EXACTLY a real offered tool name (`ctx.toolNames`) and is followed by at least one
  * `key: value` line. That gate is what keeps it from misreading ordinary prose ("Note: …", a heading
  * with a colon). Single call only (the degenerate form has no list syntax); runs LAST in `'auto'`.
+ *
+ * @param rawText - Model output to scan for a keyed call.
+ * @param ctx - Available tool names used to disambiguate the first line.
+ * @returns The parsed call and text with its span removed, or a no-match result.
  */
 export const looseKeyedToolCallParser: ToolCallParserFn = (rawText, ctx) => {
   const allowed = new Set(ctx.toolNames)
@@ -846,7 +930,12 @@ export const defaultLooseKeyedToolCallParser = looseKeyedToolCallParser
 
 // ─── Llama3-JSON: bare {"name":…, "parameters":…} (weakest signal — runs late) ────────────────────────
 
-/** Strip a single surrounding ```` ```json … ``` ```` (or bare ```` ``` ```` ) fence, if present. */
+/**
+ * Strip a single surrounding JSON or plain Markdown code fence, if present.
+ *
+ * @param text - Model output that may be fenced.
+ * @returns The trimmed content without a surrounding fence.
+ */
 const stripCodeFence = (text: string): string => {
   const m = /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/.exec(text.trim())
   return m ? m[1].trim() : text.trim()
@@ -873,6 +962,9 @@ const stripCodeFence = (text: string): string => {
  * tool is *allowed* is the consumer's decision, not the parser's. An unknown-tool call is surfaced like
  * any other; the dispatch layer already replies "Tool not found: … Available tools: …" so the model can
  * self-correct. Silently dropping the call here would hide both the request and that feedback loop.
+ *
+ * @param rawText - Model output containing possible JSON calls.
+ * @returns Parsed calls and any remaining text.
  */
 export const llama3JsonToolCallParser: ToolCallParserFn = (rawText) => {
   const t = stripCodeFence(rawText)
@@ -915,6 +1007,9 @@ const MISTRAL_BOT_TOKEN = '[TOOL_CALLS]'
  * The array is located by a string-aware balanced-bracket scan from the first `[` after the token (same
  * approach as {@link phiToolCallParser}), so a `]` inside a string argument value (e.g.
  * `{"text":"a]b"}`) does not truncate the array the way the old greedy `\[[\s\S]*\]` regex did.
+ *
+ * @param rawText - Model output to scan for Mistral calls.
+ * @returns Parsed calls and text with their span removed.
  */
 export const mistralToolCallParser: ToolCallParserFn = (rawText) => {
   const tokenIdx = rawText.indexOf(MISTRAL_BOT_TOKEN)
@@ -950,6 +1045,9 @@ const QWEN3_PARAM_RE = /<parameter=([A-Za-z0-9_]+)>([\s\S]*?)<\/parameter>/g
  * Parse Qwen3-Coder's custom per-parameter XML — `<tool_call><function=NAME><parameter=k>v</parameter>
  * …</function></tool_call>`. Values are taken as trimmed strings (the format is untyped). Anchored on
  * the literal `<function=` tag, distinct from Hermes's JSON-in-`<tool_call>`.
+ *
+ * @param rawText - Model output to scan for Qwen3-Coder calls.
+ * @returns Parsed calls and text with their spans removed.
  */
 export const qwen3CoderToolCallParser: ToolCallParserFn = (rawText) => {
   const calls: ParsedToolCall[] = []
@@ -984,6 +1082,9 @@ const PHI_BOT_TOKEN = 'functools'
  * scanning for the first `[` after the token and matching to its balanced closing `]`, so trailing
  * prose after the call does not break parsing. Declines (no-match) if the payload is not a JSON array
  * of name-bearing objects.
+ *
+ * @param rawText - Model output to scan for Phi calls.
+ * @returns Parsed calls and text with their span removed.
  */
 export const phiToolCallParser: ToolCallParserFn = (rawText) => {
   const tokenIdx = rawText.indexOf(PHI_BOT_TOKEN)
@@ -1033,7 +1134,12 @@ export const defaultPhiToolCallParser = phiToolCallParser
 
 // ─── none: never matches ──────────────────────────────────────────────────────────────────────────
 
-/** A parser that never extracts anything — disables tool-call parsing entirely. */
+/**
+ * A parser that never extracts anything — disables tool-call parsing entirely.
+ *
+ * @param rawText - Model output to leave untouched.
+ * @returns A no-match result containing the original text.
+ */
 export const noneToolCallParser: ToolCallParserFn = (rawText) => NO_MATCH(rawText)
 
 /** Default {@link noneToolCallParser}. */
@@ -1083,6 +1189,10 @@ export const DEFAULT_TOOL_CALL_PARSER_ORDER: ReadonlyArray<
 /**
  * Compose an `'auto'` parser: run each family parser in `order` until one returns a non-empty
  * `calls` array; that result wins. Returns no-match if none claim the text.
+ *
+ * @param parsers - Family parsers available by name.
+ * @param order - Precedence order for trying the family parsers.
+ * @returns A parser that selects the first matching family.
  */
 export const createAutoToolCallParser = (
   parsers: Partial<
@@ -1112,6 +1222,7 @@ export const defaultCreateAutoToolCallParser = createAutoToolCallParser
  *
  * @param option - The option value. Defaults to `'auto'` when undefined.
  * @param parsers - Override the bundled family parsers (e.g. swap the Gemma parser).
+ * @returns The selected parser or a no-match parser for an unknown name.
  */
 export const resolveToolCallParser = (
   option: ToolCallParserName | ToolCallParserFn | undefined,

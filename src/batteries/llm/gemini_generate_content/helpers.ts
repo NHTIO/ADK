@@ -160,6 +160,9 @@ export const defaultSanitizeGeminiSchema = sanitizeGeminiSchema
  * Names are normalised through the shared `normalizeToolName` so a tool whose ADK name contains
  * characters Gemini rejects still resolves; `functionResponse.name` must later match whatever this
  * produced, which is why both sides call the same normaliser.
+ *
+ * @param tools - Tools whose declarations are exposed to Gemini.
+ * @returns Gemini tool declarations, or an empty list when no tools are available.
  */
 export const toolsToGeminiTools = (tools: Iterable<Tool | ArtifactTool>): GeminiTool[] => {
   const declarations: GeminiFunctionDeclaration[] = []
@@ -190,6 +193,16 @@ export const defaultToolsToGeminiTools = toolsToGeminiTools
  * Gemini requires an OBJECT here, not a bare string — a string is rejected. Text is therefore
  * wrapped as `{ result: <text> }`, keeping the untrusted-content envelope the other batteries use
  * so a tool result cannot impersonate a system directive.
+ *
+ * @param input - Tool result and rendering dependencies.
+ * @param input.toolCall - Call whose identity binds the result envelope.
+ * @param input.results - Result content or artifact to render.
+ * @param input.tool - Resolved tool, when available.
+ * @param input.renderUntrustedContent - Renderer for untrusted result text.
+ * @param input.renderTrustedContent - Renderer supplied for trusted content.
+ * @param input.unsupportedMediaPolicy - Policy supplied for unsupported media.
+ * @param input.warn - Optional warning callback.
+ * @returns A Gemini function response object containing the rendered result.
  */
 export const renderGeminiToolResult = async (input: {
   toolCall: ToolCall
@@ -218,7 +231,12 @@ export const renderGeminiToolResult = async (input: {
 /** Default implementation; alias of {@link renderGeminiToolResult}. */
 export const defaultRenderGeminiToolResult = renderGeminiToolResult
 
-/** Decode an ADK Media into Gemini's `inlineData`. */
+/**
+ * Decode an ADK Media into Gemini's `inlineData`.
+ *
+ * @param media - Media whose bytes and MIME type are sent to Gemini.
+ * @returns Base64-encoded inline data with a sanitized MIME type.
+ */
 export const mediaToGeminiInlineData = async (media: Media): Promise<GeminiInlineData> => {
   const bytes = await media.asBytes()
   let binary = ''
@@ -253,6 +271,9 @@ export const defaultMediaToGeminiInlineData = mediaToGeminiInlineData
  *  - The thought-signature sentinel is stamped on the FIRST `functionCall` only when no part
  *    already carries a real signature and the caller has not opted out. Preserving a genuine
  *    signature matters: it is prefix-bound, and replacing one invalidates it.
+ *
+ * @param input - Turn state, configuration, and rendering helpers.
+ * @returns The assembled native Gemini request.
  */
 export const buildGeminiRequest = async (
   input: GeminiRequestBuildInput
@@ -391,6 +412,9 @@ export const defaultBuildGeminiRequest = buildGeminiRequest
  * @remarks
  * `thought: true` parts are reasoning and must NOT be concatenated into user-visible text — doing
  * so leaks the model's scratchpad into the answer.
+ *
+ * @param response - Gemini response whose first candidate is inspected.
+ * @returns Extracted visible text, reasoning, calls, and finish reason.
  */
 export const extractGeminiGeneration = (
   response: { candidates?: Array<{ content?: GeminiContent; finishReason?: string }> } | undefined

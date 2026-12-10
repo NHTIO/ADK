@@ -24,10 +24,18 @@ const resolve = <T extends object>(
   }
   return out
 }
-/** Resolve and validate all seven guest limits exactly once. */
+/**
+ * Resolve and validate all seven guest limits exactly once.
+ * @param value - Optional guest limit overrides.
+ * @returns All guest limits merged with defaults and validated against their floors.
+ */
 export const resolveGuestLimits = (value?: Partial<GuestLimits>): GuestLimits =>
   resolve(value, guestLimitsDefaults, guestLimitFloors, 'limits')
-/** Resolve and validate all three hostcall quotas exactly once. */
+/**
+ * Resolve and validate all three hostcall quotas exactly once.
+ * @param value - Optional hostcall quota overrides.
+ * @returns All hostcall quotas merged with defaults and validated against their floors.
+ */
 export const resolveHostcallQuotas = (value?: Partial<HostcallQuotas>): HostcallQuotas =>
   resolve(
     value,

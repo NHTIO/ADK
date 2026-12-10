@@ -71,6 +71,9 @@ const evaluatePredicate = (predicate: StructuredPredicate, snapshot: unknown): b
  * types yield `false` rather than throwing.
  *
  * @param leaf - the leaf predicate to apply.
+ * @param leaf.path - Snapshot path to inspect.
+ * @param leaf.op - Comparison operator to apply.
+ * @param leaf.value - Expected value for the comparison.
  * @param snapshot - the plain-data snapshot to read from.
  * @returns whether the leaf holds for the snapshot.
  */
@@ -196,6 +199,7 @@ const snapshotOf = (outputs: PredicateContext['outputs']): Record<string, unknow
  * Zero-dependency by design: `load` is an idempotent no-op, `validate` checks
  * that the node's predicate parses, and `evaluate` produces a branch or select
  * verdict from the parsed predicate tree.
+ * @returns The structured predicate evaluator.
  */
 export const createStructuredCell = (): PredicateEvaluator => ({
   id: 'structured',

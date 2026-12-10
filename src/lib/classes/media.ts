@@ -289,6 +289,7 @@ export class Media {
   #stash: Registry
 
   /**
+   * Construct a media handle from validated metadata and a reader.
    * @param raw - The raw media input validated against `rawMediaSchema`.
    * @throws {@link @nhtio/adk/exceptions!E_INVALID_INITIAL_MEDIA_VALUE} when `raw` does not satisfy the schema.
    * @throws {@link @nhtio/adk/exceptions!E_NOT_A_MEDIA_READER} when `raw.reader` does not implement {@link @nhtio/adk!MediaReader}.
@@ -381,6 +382,7 @@ export class Media {
    * @remarks
    * Convenience for callers that need the full buffer (e.g. inline base64 encoding). Forces
    * full materialisation — large assets should be piped through {@link Media.stream} instead.
+   * @returns The complete contents as a byte array.
    */
   async asBytes(): Promise<Uint8Array> {
     const stream = await this.stream()
@@ -411,6 +413,7 @@ export class Media {
    * Cross-environment: prefers Node's `Buffer.from(buf).toString('base64')` when available;
    * otherwise chunk-encodes through `btoa` with a 0x8000-byte window to avoid stack overflow
    * on large buffers.
+   * @returns The complete contents encoded as base64.
    */
   async asBase64(): Promise<string> {
     const bytes = await this.asBytes()
@@ -426,6 +429,7 @@ export class Media {
    * default implementation omits it to preserve the "lazy by default" invariant. Consumers that
    * need byteLength on the serialised payload should call `await media.byteLength()` and merge
    * the result.
+   * @returns Metadata without the reader or media bytes.
    */
   toJSON(): SerializedMedia {
     return {
@@ -514,6 +518,15 @@ export class Media {
    * Pre-fills `trustTier: 'third-party-private'` and derives `modalityHazard` from `kind`
    * (`document` → `'extractable-instructions'`; everything else → `'opaque-perceptual'`).
    * Use the bare constructor when the conservative kind→hazard mapping is wrong for your case.
+   * @param args Attachment metadata and byte source.
+   * @param args.id Optional stable identifier.
+   * @param args.kind Media modality used to derive the hazard.
+   * @param args.mimeType MIME type of the bytes.
+   * @param args.filename Filename presented to providers.
+   * @param args.reader Re-openable byte source.
+   * @param args.source Optional provenance pointer.
+   * @param args.stash Optional metadata entries.
+   * @returns A media handle labelled as a private third-party attachment.
    */
   public static userAttachment(args: {
     id?: string
@@ -536,6 +549,15 @@ export class Media {
    *
    * @remarks
    * Pre-fills `trustTier: 'first-party'` and derives `modalityHazard` from `kind`.
+   * @param args Tool output metadata and byte source.
+   * @param args.id Optional stable identifier.
+   * @param args.kind Media modality used to derive the hazard.
+   * @param args.mimeType MIME type of the bytes.
+   * @param args.filename Filename presented to providers.
+   * @param args.reader Re-openable byte source.
+   * @param args.source Optional provenance pointer.
+   * @param args.stash Optional metadata entries.
+   * @returns A media handle labelled as first-party tool output.
    */
   public static toolGenerated(args: {
     id?: string
@@ -558,6 +580,15 @@ export class Media {
    *
    * @remarks
    * Pre-fills `trustTier: 'third-party-public'` and derives `modalityHazard` from `kind`.
+   * @param args Retrieved media metadata and byte source.
+   * @param args.id Optional stable identifier.
+   * @param args.kind Media modality used to derive the hazard.
+   * @param args.mimeType MIME type of the bytes.
+   * @param args.filename Filename presented to providers.
+   * @param args.reader Re-openable byte source.
+   * @param args.source Optional provenance pointer.
+   * @param args.stash Optional metadata entries.
+   * @returns A media handle labelled as public third-party content.
    */
   public static retrievedPublic(args: {
     id?: string
@@ -580,6 +611,15 @@ export class Media {
    *
    * @remarks
    * Pre-fills `trustTier: 'third-party-private'` and derives `modalityHazard` from `kind`.
+   * @param args Retrieved media metadata and byte source.
+   * @param args.id Optional stable identifier.
+   * @param args.kind Media modality used to derive the hazard.
+   * @param args.mimeType MIME type of the bytes.
+   * @param args.filename Filename presented to providers.
+   * @param args.reader Re-openable byte source.
+   * @param args.source Optional provenance pointer.
+   * @param args.stash Optional metadata entries.
+   * @returns A media handle labelled as private third-party content.
    */
   public static retrievedPrivate(args: {
     id?: string
@@ -604,6 +644,8 @@ export class Media {
  * @remarks
  * Module-level convenience alias for {@link Media.isMedia}. Uses {@link @nhtio/adk!isInstanceOf} for
  * cross-realm safety.
+ * @param value Value to check.
+ * @returns Whether the value is a media instance.
  */
 export const isMedia = (value: unknown): value is Media => {
   return isInstanceOf(value, 'Media', Media)

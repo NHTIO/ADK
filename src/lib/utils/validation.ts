@@ -75,6 +75,8 @@ export class ValidationException extends BaseException {
   declare readonly details?: ValidationError['details']
 
   /**
+   * Wraps a schema validation error and exposes its details.
+   *
    * @param reason - The `ValidationError` thrown by the schema; its `details` are surfaced
    *   directly on this exception and its messages are joined to form the human-readable message.
    */
@@ -102,7 +104,7 @@ export class ValidationException extends BaseException {
  * Collects all field errors before throwing. Use {@link asyncValidateOrThrow} for schemas that
  * include async custom validators.
  *
- * @typeParam T - The expected type of `value` after successful validation.
+ * @template T - The expected type of `value` after successful validation.
  * @param schema - The schema to validate against.
  * @param value - The value to validate.
  * @param convert - When `true`, the validator coerces values to their target types (e.g. string
@@ -125,7 +127,7 @@ export const validateOrThrow = <T>(schema: Schema, value: unknown, convert: bool
  * Collects all field errors before throwing. Prefer this over {@link validateOrThrow} when the
  * schema includes async custom validators.
  *
- * @typeParam T - The expected type of the validated and coerced return value.
+ * @template T - The expected type of the validated and coerced return value.
  * @param schema - The schema to validate against.
  * @param value - The value to validate.
  * @param convert - When `true`, the validator coerces values to their target types (e.g. string

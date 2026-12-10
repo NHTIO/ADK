@@ -169,7 +169,12 @@ const PER_PHASE_GROUP_HOOK: Record<IsolationReportPhase, PerPhaseGroupHookKey> =
   'event:error': 'onEventError',
 }
 
-/** Invoke a consumer callback, swallowing any throw so a misbehaving hook never breaks the battery. */
+/**
+ * Invoke a consumer callback, swallowing any throw so a misbehaving hook never breaks the battery.
+ *
+ * @param cb - Optional consumer callback to invoke.
+ * @param report - Lifecycle report delivered to the callback.
+ */
 const safeInvoke = (cb: IsolationReportCallback | undefined, report: IsolationReport): void => {
   if (typeof cb !== 'function') return
   try {
@@ -182,6 +187,10 @@ const safeInvoke = (cb: IsolationReportCallback | undefined, report: IsolationRe
 /**
  * Returns `true` when at least one hook relevant to `phase` is registered — the guard
  * {@link emitIsolationReport} uses to skip assembling a report entirely (zero overhead when unhooked).
+ *
+ * @param hooks - Optional registered observability callbacks.
+ * @param phase - Lifecycle phase to check for subscribers.
+ * @returns Whether the firehose or phase-specific hook is registered.
  */
 export const hasIsolationHook = (
   hooks: IsolationObservabilityHooks | undefined,
@@ -198,7 +207,9 @@ export const hasIsolationHook = (
  *
  * @param hooks - The isolation observability hooks (may be undefined).
  * @param phase - The phase being reported.
- * @param base - `serviceName` + `spawnCount`, common to every report.
+ * @param base - Common service identity and spawn count.
+ * @param base.serviceName - Name of the service, if available.
+ * @param base.spawnCount - Number of guest spawns including the current one.
  * @param extra - Phase-specific fields (see {@link IsolationReport}).
  * @param now - Injectable clock for tests; defaults to `new Date().toISOString()`.
  */

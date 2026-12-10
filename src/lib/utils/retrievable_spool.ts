@@ -14,6 +14,13 @@ export const computeTextHints = (text: string): { byteLength: number; lineCount:
   lineCount: text.length === 0 ? 0 : text.split('\n').length,
 })
 
+/**
+ * Spool static non-inline text and preserve the retrievable's metadata.
+ *
+ * @param ctx - Storage capability for retrievable bytes.
+ * @param v - Retrievable to spool when eligible.
+ * @returns A spooled replacement, or the original when ineligible.
+ */
 export async function autoSpoolRetrievable(
   ctx: Pick<RetrievableSpoolContext, 'storeRetrievableBytes'>,
   v: Retrievable
@@ -43,6 +50,11 @@ export async function autoSpoolRetrievable(
   })
 }
 
+/**
+ * Replace eligible turn retrievables with their spooled equivalents.
+ *
+ * @param ctx - Turn retrievable set and byte storage capability.
+ */
 export async function normalizeRetrievables(ctx: RetrievableSpoolContext): Promise<void> {
   const records = await Promise.all(
     [...ctx.turnRetrievables].map((r) => autoSpoolRetrievable(ctx, r))
@@ -51,6 +63,12 @@ export async function normalizeRetrievables(ctx: RetrievableSpoolContext): Promi
   for (const record of records) ctx.turnRetrievables.add(record)
 }
 
+/**
+ * Reject duplicate retrievable identifiers.
+ *
+ * @param recs - Records whose identifiers must be unique.
+ * @throws Error when an identifier occurs more than once.
+ */
 export function assertUniqueRetrievableIds(recs: ReadonlyArray<Pick<Retrievable, 'id'>>): void {
   const seen = new Set<string>()
   for (const record of recs) {

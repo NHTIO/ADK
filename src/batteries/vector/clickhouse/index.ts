@@ -68,6 +68,9 @@ const lit = (value: string): string => `'${value.replace(/\\/g, '\\\\').replace(
 const vectorLiteral = (vector: number[]): string =>
   `[${vector.map((n) => (Number.isFinite(n) ? String(n) : '0')).join(', ')}]`
 
+/**
+ * Vector store backed by ClickHouse MergeTree tables, with synchronous deletes for upserts.
+ */
 export class ClickHouseVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -86,7 +89,10 @@ export class ClickHouseVectorStore extends BaseVectorStore {
     return this.options as ClickHouseVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

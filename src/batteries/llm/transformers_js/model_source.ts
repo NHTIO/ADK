@@ -58,6 +58,9 @@ const DEFAULT_REMOTE_PATH_TEMPLATE = '{model}/resolve/{revision}/'
  *
  * @param key - The string transformers.js passes to `cache.match` (the remote URL).
  * @param env - The (possibly customized) host/template; defaults match the library's own defaults.
+ * @param env.remoteHost - Remote model host prefix.
+ * @param env.remotePathTemplate - Template used for model resource paths.
+ * @returns The repository and filename, or undefined when the key cannot be parsed.
  */
 export const parseResourceKey = (
   key: string,
@@ -91,6 +94,9 @@ export const parseResourceKey = (
  *
  * @param hook - The consumer's resolver.
  * @param env - Host/template for key parsing (defaults to the library defaults).
+ * @param env.remoteHost - Remote model host prefix.
+ * @param env.remotePathTemplate - Template used for model resource paths.
+ * @returns A cache adapter that resolves matching resources through the hook.
  */
 export const modelSourceToCache = (
   hook: TransformersJsModelSource,
@@ -154,6 +160,7 @@ export const installModelSource = (
  * @param env - The transformers.js `env` object.
  * @param hook - The resolver to install for this load.
  * @param load - The async load operation (e.g. `pipeline(...)` / `from_pretrained(...)`).
+ * @returns The load operation's result after restoring the prior cache configuration.
  */
 export const withModelSource = async <T>(
   env: TransformersEnvLike,

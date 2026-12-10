@@ -88,6 +88,8 @@ export class BaseException extends Error {
   declare fatal?: boolean
 
   /**
+   * Creates a structured exception using subclass defaults and optional overrides.
+   *
    * @param message - Human-readable error message. Falls back to the static `message` on the
    *   subclass if omitted.
    * @param options - Standard `ErrorOptions` extended with `code`, `status`, and `fatal`
@@ -127,7 +129,11 @@ export class BaseException extends Error {
     Error.captureStackTrace(this, ErrorConstructor)
   }
 
-  /** Tag used by `Object.prototype.toString` — reports the concrete exception class name. */
+  /**
+   * Tag used by `Object.prototype.toString`.
+   *
+   * @returns The concrete exception class name.
+   */
   get [Symbol.toStringTag]() {
     return this.constructor.name
   }

@@ -152,6 +152,9 @@ export interface VespaVectorStoreOptions extends BaseVectorStoreOptions {
   }
 }
 
+/**
+ * Vector store backed by Vespa, redeploying its application package when collections change.
+ */
 export class VespaVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -169,7 +172,10 @@ export class VespaVectorStore extends BaseVectorStore {
     return this.options as VespaVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined' && typeof fetch === 'function'
   }

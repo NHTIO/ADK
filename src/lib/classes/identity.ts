@@ -169,6 +169,8 @@ export class Identity {
   #representation: Tokenizable
 
   /**
+   * Creates a validated participant identity and model-facing representation.
+   *
    * @param raw - The raw identity input validated against `rawIdentitySchema`.
    * @throws {@link @nhtio/adk!E_INVALID_INITIAL_IDENTITY_VALUE} when `raw` does not satisfy the schema.
    */

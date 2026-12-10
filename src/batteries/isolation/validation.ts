@@ -43,6 +43,8 @@ export const isolatedServiceSpecInputSchema = validator
  * both become properties of the same {@link @nhtio/adk/batteries/isolation!IsolatedFacade} object, so a
  * collision there would silently shadow one implementation with the other).
  *
+ * @param input - Service name and method, stream, and event declarations to validate.
+ * @returns The validated service spec input.
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} on any failure.
  */
 export const validateIsolatedServiceSpecInput = <
@@ -87,6 +89,8 @@ export const validateIsolatedServiceSpecInput = <
  * {@link @nhtio/adk/batteries/isolation!resolveIsolatedServiceSpec}. This is the public entry point
  * re-exported as `defineIsolatedService` from this battery's `index.ts` barrel.
  *
+ * @param input - Service name and method, stream, and event declarations.
+ * @returns The validated and resolved service spec.
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} when the spec fails
  *   validation (missing/empty `name`, unknown top-level key, or a name collision across
  *   `methods`/`streams`/`events`).
@@ -175,6 +179,9 @@ export const isolatedServiceOptionsSchema = validator
 /**
  * Validate `createIsolatedService`'s options bag.
  *
+ * @param input - Host options, or undefined for defaults.
+ * @returns The validated options, or an empty object when omitted.
+ *
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} on failure.
  */
 export const validateIsolatedServiceOptions = <T extends object>(input: T | undefined): T => {
@@ -201,6 +208,9 @@ export const serveIsolatedOptionsSchema = validator
 /**
  * Validate `serveIsolated`/`serveIsolatedOverPort`'s options bag.
  *
+ * @param input - Guest serving options, or undefined for defaults.
+ * @returns The validated options, or an empty object when omitted.
+ *
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} on failure.
  */
 export const validateServeIsolatedOptions = <T extends object>(input: T | undefined): T => {
@@ -219,7 +229,11 @@ export const validateServeIsolatedOptions = <T extends object>(input: T | undefi
 
 /** A value is `URL`-like when it structurally exposes a string `href` (real `URL` instances, and
  *  anything sufficiently duck-compatible) — this schema never imports the DOM `URL` type; see
- *  `browser.ts`'s module doc for why. */
+ *  `browser.ts`'s module doc for why.
+ *
+ * @param value - Candidate worker URL to inspect.
+ * @returns Whether the candidate has a string href.
+ */
 const looksLikeUrl = (value: unknown): boolean =>
   Boolean(value) &&
   typeof value === 'object' &&
@@ -290,6 +304,9 @@ export const spawnIsolatedOptionsSchema = validator
 
 /**
  * Validate `spawnIsolated`/`createWorkerTransport`'s options bag.
+ *
+ * @param input - Worker specification and host options to validate.
+ * @returns The validated worker options.
  *
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} on failure (missing
  *   `worker`, a `worker` that is neither a string/URL/function, or an unknown top-level key).

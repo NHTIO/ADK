@@ -241,7 +241,7 @@ export const E_SHIM_RESOLVER_ALREADY_RESOLVED = createException(
  * lives, how it's fetched, whether it's cached upstream — lives inside this one function; the shim
  * itself is entirely agnostic to how `TBundle` gets produced.
  *
- * @typeParam TBundle - The shape of the value this resolver produces. Defaults to
+ * @template TBundle - The shape of the value this resolver produces. Defaults to
  *   {@link AdkNamespace} (the full `@nhtio/adk` root namespace) since that is the motivating case,
  *   but any object shape works — see {@link createAdkShim}'s battery-intersection example.
  * @returns The bundle, or a `Promise` of it. Rejecting (or throwing synchronously) surfaces as
@@ -253,7 +253,7 @@ export type AdkResolverFn<TBundle = AdkNamespace> = () => TBundle | Promise<TBun
  * A memoizing handle over a lazily-resolved bundle, returned by {@link createAdkShim}. See the
  * module-level remarks for the full GC-safety contract and the rationale for each accessor.
  *
- * @typeParam TBundle - The shape of the wrapped bundle. Must extend `object` — only objects are
+ * @template TBundle - The shape of the wrapped bundle. Must extend `object` — only objects are
  *   valid `WeakRef` targets, and this shim's memoization relies on `WeakRef` where available.
  */
 export interface AdkShim<TBundle extends object> {
@@ -320,7 +320,7 @@ export interface AdkShim<TBundle extends object> {
  * {@link adk} instead for the "one shared binding used across many files" ergonomics the docs app's
  * flagship agent needs.
  *
- * @typeParam TBundle - The shape of the bundle this shim wraps. Defaults to {@link AdkNamespace}.
+ * @template TBundle - The shape of the bundle this shim wraps. Defaults to {@link AdkNamespace}.
  * @param resolveFn - The resolver this shim wraps. See {@link AdkResolverFn} and the module-level
  *   `@example` fences for the supported shapes (URL dynamic-import, same-graph passthrough, Worker
  *   handshake).
@@ -438,7 +438,7 @@ let ambientResolvedOnce = false
  * exception's docs for why swapping resolvers under already-resolved consumers is treated as a
  * hard error rather than a silent replace.
  *
- * @typeParam TBundle - The shape the supplied resolver produces. Defaults to {@link AdkNamespace}.
+ * @template TBundle - The shape the supplied resolver produces. Defaults to {@link AdkNamespace}.
  * @param resolver - The resolver {@link adk} will delegate to going forward.
  * @throws {@link E_SHIM_RESOLVER_ALREADY_RESOLVED} if the ambient shim already resolved once.
  */

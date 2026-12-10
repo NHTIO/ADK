@@ -46,7 +46,11 @@ const getSpace = (metric: string): string => {
   return 'cosine'
 }
 
-/** Translate a neutral {@link VectorFilter} into Chroma's `where` filter object. */
+/**
+ * Translate a neutral {@link VectorFilter} into Chroma's `where` filter object.
+ * @param filter - Filter condition applied to the query.
+ * @returns The backend filter, or undefined when no filter is supplied.
+ */
 export const translateChromaWhere = (
   filter?: VectorFilter
 ): Record<string, unknown> | undefined => {
@@ -117,6 +121,9 @@ export const translateChromaWhere = (
   return undefined
 }
 
+/**
+ * Vector store backed by Chroma, using a Chroma collection per ADK collection.
+ */
 export class ChromaVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -133,7 +140,10 @@ export class ChromaVectorStore extends BaseVectorStore {
     return this.options as ChromaVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }
@@ -177,7 +187,11 @@ export class ChromaVectorStore extends BaseVectorStore {
     this.#collectionCache.clear()
   }
 
-  /** Resolve (and cache) the underlying Chroma collection handle for `name`. */
+  /**
+   * Resolve (and cache) the underlying Chroma collection handle for `name`.
+   * @param name - Name of the Chroma collection to retrieve.
+   * @returns The cached or newly acquired Chroma collection handle.
+   */
   async getCollection(name: string): Promise<any> {
     let collection = this.#collectionCache.get(name)
     if (collection) return collection

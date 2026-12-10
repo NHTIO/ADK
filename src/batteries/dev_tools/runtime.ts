@@ -40,7 +40,13 @@ export const DEV_FILENAME_MIME: Readonly<Record<string, string>> = Object.fromEn
     .map((name) => [name, 'text/plain'])
 )
 
-/** Resolve an admission MIME, giving the normative filename map precedence. */
+/**
+ * Resolve an admission MIME, giving the normative filename map precedence.
+ * @param path - Workspace-relative file path whose MIME type is needed.
+ * @param resolver - Optional resolver for extension and content-based detection.
+ * @param bytes - File prefix used by content sniffing when needed.
+ * @returns Detected MIME type, or undefined when it cannot be determined.
+ */
 export const resolveDevMime = async (
   path: string,
   resolver: MimeResolver | undefined,
@@ -53,7 +59,11 @@ export const resolveDevMime = async (
   )
 }
 
-/** Canonicalize an absolute host workspace root for comparisons and engine requests. */
+/**
+ * Canonicalize an absolute host workspace root for comparisons and engine requests.
+ * @param value - Host filesystem path to normalize.
+ * @returns Slash-separated root without a trailing slash, except for `/`.
+ */
 export const canonicalizeDevRoot = (value: string): string => {
   const normalized = value.replaceAll('\\', '/').replace(/\/+/g, '/')
   return normalized === '/' ? '/' : normalized.replace(/\/$/, '') || '/'
@@ -79,7 +89,12 @@ const readBytes = async (fileSystem: SandboxFileSystem, path: string): Promise<U
   return bytes
 }
 
-/** Check all workspace resource limits against a proposed map. */
+/**
+ * Check all workspace resource limits against a proposed map.
+ * @param files - Proposed workspace files whose count and encoded sizes are measured.
+ * @param bounds - Maximum file count, per-file size, and aggregate size.
+ * @throws {@link E_DEV_WORKSPACE_BOUNDS} when any configured limit is exceeded.
+ */
 export const assertBounds = (
   files: ReadonlyMap<string, WorkspaceFile>,
   bounds: WorkspaceBounds
@@ -103,7 +118,15 @@ export const assertBounds = (
     ])
 }
 
-/** Resolve acquisition paths without reading file contents. */
+/**
+ * Resolve acquisition paths without reading file contents.
+ * @param options - Inputs and filesystem services for target resolution.
+ * @param options.paths - Literal paths or globs requested for acquisition.
+ * @param options.fileSystem - Filesystem used to enumerate glob matches.
+ * @param options.pathTranslator - Translates host paths into workspace-relative paths.
+ * @param options.signal - Aborts filesystem enumeration when signalled.
+ * @returns Sorted, deduplicated workspace-relative file paths.
+ */
 export const resolveAcquisitionTargets = async (options: {
   paths: readonly string[]
   fileSystem: SandboxFileSystem
@@ -162,7 +185,18 @@ export const resolveAcquisitionTargets = async (options: {
   return [...concrete].sort()
 }
 
-/** Acquire explicitly requested files, expanding only entries containing an asterisk. */
+/**
+ * Acquire explicitly requested files, expanding only entries containing an asterisk.
+ * @param options - Acquisition inputs, services, and workspace limits.
+ * @param options.paths - Literal paths or glob patterns selected for reading.
+ * @param options.fileSystem - Reads the selected files from the sandbox filesystem.
+ * @param options.pathTranslator - Converts and validates workspace-relative paths.
+ * @param options.bounds - Resource ceilings enforced for the resulting workspace.
+ * @param options.mimeResolver - Optional MIME detector used for acquired content.
+ * @param options.signal - Aborts filesystem reads when signalled.
+ * @param options.targets - Previously approved concrete targets, when available.
+ * @returns Map of normalized workspace-relative paths to acquired file records.
+ */
 export const acquireWorkspace = async (options: {
   paths: readonly string[]
   fileSystem: SandboxFileSystem
@@ -223,6 +257,9 @@ export const acquireWorkspace = async (options: {
  *
  * The patch primitive mutates its input map, so this always applies it to a clone and returns
  * nothing until the entire operation list has succeeded.
+ * @param files - Original workspace snapshot used as the patch baseline.
+ * @param parsed - Parsed operations to apply to a cloned workspace.
+ * @returns Canonical changes plus paths deleted and re-added during the patch.
  */
 export const derivePatchOutcome = (files: Map<string, WorkspaceFile>, parsed: ParsedApplyPatch) => {
   const clone = new Map(files)
@@ -285,7 +322,28 @@ const normalizedDeltaPath = (path: string): string => {
   }
 }
 
-/** Normalize, validate, and apply one engine delta without mutating it. */
+/**
+ * Normalize, validate, and apply one engine delta without mutating it.
+ * @param options - Delta, workspace state, filesystem services, and validation policy.
+ * @param options.delta - Engine-reported file additions, edits, deletions, and renames to validate.
+ * @param options.files - Current workspace snapshot against which delta paths and changes are checked.
+ * @param options.state - Execution bookkeeping used to enforce cumulative workspace limits.
+ * @param options.bounds - Maximum file, byte, and workspace limits applied to the resulting snapshot.
+ * @param options.fileSystem - Sandbox filesystem used for validation and MIME-related file checks.
+ * @param options.pathTranslator - Maps workspace-relative paths to sandbox backend locations.
+ * @param options.mimeResolver - Determines MIME metadata for accepted files when needed.
+ * @param options.persistedPaths - Maps workspace paths to their persisted backend locations.
+ * @param options.pendingDeletions - Persisted files scheduled for removal after successful execution.
+ * @param options.recreated - Paths deleted and re-added during this execution, preserving replacement semantics.
+ * @param options.renames - Rename source-to-destination pairs to reconcile against other delta entries.
+ * @param options.vacated - Paths already freed by a deletion or rename and available as destinations.
+ * @param options.unreadable - Paths whose on-disk contents cannot be safely re-read.
+ * @param options.engineId - Engine identity attached to validation failures and diagnostics.
+ * @param options.invocationPaths - Existing paths this invocation was authorized to modify.
+ * @param options.selector - Authored path patterns restricting additions and selected workspace files.
+ * @param options.skipAddedMimeResolution - Whether to defer MIME checks for newly added files.
+ * @returns The validated workspace delta with normalized and reconciled file changes.
+ */
 export const applyDelta = async (options: {
   delta: StampedDelta
   files: Map<string, WorkspaceFile>
@@ -482,7 +540,19 @@ export const applyDelta = async (options: {
 }
 
 /** Normalize and scope-stamp diagnostics after the workspace mutation has completed. */
-/** Build the deliberately narrow disk API handed to an in-place engine. */
+/**
+ * Build the deliberately narrow disk API handed to an in-place engine.
+ * @param options - Invocation scope, sandbox services, and authorized paths.
+ * @param options.invocation - Engine invocation whose scope and identity constrain every disk operation.
+ * @param options.allowlist - Resolved existing workspace paths the invocation may access.
+ * @param options.fileSystem - Sandbox filesystem used for validation and MIME-related file checks.
+ * @param options.pathTranslator - Maps workspace-relative paths to sandbox backend locations.
+ * @param options.policy - Sandbox filesystem policy checked before reads and writes.
+ * @param options.selector - Authored path patterns restricting additions and selected workspace files.
+ * @param options.signal - Cancels the operation when aborted.
+ * @param options.renameDestinations - Tracks destinations created by authorized renames.
+ * @returns Disk-access facade constrained to the invocation's declared capabilities.
+ */
 export const makeDevFileAccess = (options: {
   invocation: DevInvocation
   allowlist: readonly string[]
@@ -647,7 +717,17 @@ export const makeDevFileAccess = (options: {
   }
 }
 
-/** Snapshot an in-place authorization envelope before its capability mutates disk. */
+/**
+ * Snapshot an in-place authorization envelope before its capability mutates disk.
+ * @param options - Envelope patterns, workspace snapshot, and filesystem access.
+ * @param options.envelope - Conjunctive pattern groups defining files included in the in-place capability.
+ * @param options.excluded - Workspace paths omitted even when they match an envelope pattern.
+ * @param options.files - Current workspace snapshot against which delta paths and changes are checked.
+ * @param options.fileSystem - Sandbox filesystem used for validation and MIME-related file checks.
+ * @param options.pathTranslator - Maps workspace-relative paths to sandbox backend locations.
+ * @param options.signal - Cancels filesystem enumeration when aborted.
+ * @returns Matching workspace paths and diagnostics from the disk snapshot.
+ */
 export const snapshotInPlaceEnvelope = async (options: {
   envelope: readonly (readonly string[])[]
   excluded?: ReadonlySet<string>
@@ -685,7 +765,25 @@ export const snapshotInPlaceEnvelope = async (options: {
 }
 
 /** Assemble final-state changes, retaining rename identity rather than guessing from text. */
-/** Re-read an in-place invocation's authorized envelope against its pre-step snapshot. */
+/**
+ * Re-read an in-place invocation's authorized envelope against its pre-step snapshot.
+ * @param options - Prior snapshot, mutable workspace state, bounds, and filesystem services.
+ * @param options.envelope - Conjunctive pattern groups defining files included in the in-place capability.
+ * @param options.excluded - Workspace paths omitted even when they match an envelope pattern.
+ * @param options.beforeSnapshot - Paths present before execution, used to distinguish new files from prior files.
+ * @param options.files - Current workspace snapshot against which delta paths and changes are checked.
+ * @param options.unreadable - Paths whose on-disk contents cannot be safely re-read.
+ * @param options.persistedPaths - Maps workspace paths to their persisted backend locations.
+ * @param options.persistedBaseline - Persisted file metadata before the in-place operation.
+ * @param options.renames - Rename source-to-destination pairs to reconcile against other delta entries.
+ * @param options.recreated - Paths deleted and re-added during this execution, preserving replacement semantics.
+ * @param options.fileSystem - Sandbox filesystem used for validation and MIME-related file checks.
+ * @param options.pathTranslator - Maps workspace-relative paths to sandbox backend locations.
+ * @param options.bounds - Maximum file, byte, and workspace limits applied to the resulting snapshot.
+ * @param options.mimeResolver - Determines MIME metadata for accepted files when needed.
+ * @param options.signal - Cancels filesystem reads when aborted.
+ * @returns Changed paths and diagnostics found while reconciling disk state.
+ */
 export const rereadInPlace = async (options: {
   envelope: readonly (readonly string[])[]
   /** Dirty workspace paths whose disk copies must not be admitted by this re-read. */

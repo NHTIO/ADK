@@ -13,6 +13,8 @@ export type ModelWriteRoot = ModelPath & { readonly __sandboxModelWriteRoot: uni
 /**
  * Create a presentation/normalisation path only; this is NOT a containment guarantee.
  * Every filesystem use must still pass through PathTranslator.toRelative().
+ * @param value - Model-facing path to normalize.
+ * @returns The normalized branded path.
  */
 export const createModelPath = (value: string): ModelPath => {
   if (isRejectedSandboxPath(value)) throw new TypeError('path is not a model path')
@@ -22,7 +24,11 @@ export const createModelPath = (value: string): ModelPath => {
     throw new TypeError('path is not a model path')
   }
 }
-/** Construct the model root representation used in model-facing outcomes. */
+/**
+ * Construct the model root representation used in model-facing outcomes.
+ * @param value - Model-facing write root to normalize.
+ * @returns The normalized branded write root.
+ */
 export const createModelWriteRoot = (value: string): ModelWriteRoot =>
   createModelPath(value) as ModelWriteRoot
 /** Opaque epoch issued by the sandbox manager and consumed by readers. */
@@ -38,12 +44,18 @@ export class SandboxEpoch {
   protected readonly brand: undefined = undefined
   protected constructor() {}
 
-  /** Issue a fresh epoch token for a sandbox manager. */
+  /**
+   * Issue a fresh epoch token for a sandbox manager.
+   * @returns A new opaque epoch token.
+   */
   static issue(): SandboxEpoch {
     return new SandboxEpoch()
   }
 }
-/** Issue a fresh epoch token without requiring a type assertion. */
+/**
+ * Issue a fresh epoch token without requiring a type assertion.
+ * @returns A new opaque epoch token.
+ */
 export const createSandboxEpoch = (): SandboxEpoch => SandboxEpoch.issue()
 
 /** Assembly-facing policy. Reads allow by default; writes and network deny by default. */
@@ -286,7 +298,11 @@ export const sandboxPolicySchema = validator
     }
     return value
   })
-/** Duck-type guard for {@link SandboxPolicy}. */
+/**
+ * Duck-type guard for {@link SandboxPolicy}.
+ * @param value - Candidate policy to check.
+ * @returns Whether the value satisfies the sandbox policy schema.
+ */
 export const implementsSandboxPolicy = (value: unknown): value is SandboxPolicy =>
   passesSchema(sandboxPolicySchema, value)
 const limitSchema = (floors: GuestLimits | HostcallQuotas) =>
@@ -315,7 +331,11 @@ const limitSchema = (floors: GuestLimits | HostcallQuotas) =>
     })
 /** Schema enforcing every guest field's own floor. */
 export const guestLimitsSchema = limitSchema(guestLimitFloors)
-/** Guard for resolved guest limits. */
+/**
+ * Guard for resolved guest limits.
+ * @param value - Candidate resolved guest limits.
+ * @returns Whether every guest limit meets its floor.
+ */
 export const implementsGuestLimits = (value: unknown): value is GuestLimits =>
   passesSchema(guestLimitsSchema, value)
 /** Schema enforcing every host quota floor. */
@@ -324,6 +344,10 @@ export const hostcallQuotasSchema = limitSchema({
   maxHostcallsPerEvaluation: 1,
   maxConcurrentHostcalls: 1,
 })
-/** Guard for resolved host quotas. */
+/**
+ * Guard for resolved host quotas.
+ * @param value - Candidate resolved hostcall quotas.
+ * @returns Whether every quota meets its floor.
+ */
 export const implementsHostcallQuotas = (value: unknown): value is HostcallQuotas =>
   passesSchema(hostcallQuotasSchema, value)

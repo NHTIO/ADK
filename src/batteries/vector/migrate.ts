@@ -51,6 +51,7 @@ export class VectorMigrator {
   readonly #schema: VectorSchemaBuilder
 
   /**
+   * Create a migration runner with its ledger and schema facade.
    * @param opts - The migrations, ledger, and schema facade to run against.
    */
   constructor(opts: VectorMigrateOptions) {

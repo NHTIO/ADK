@@ -72,13 +72,25 @@ export class InMemorySkillSource implements SkillSource {
     for (const entry of this.#entries.values()) yield entry.ref
   }
 
-  /** Returns the live descriptor for a discovered id. */
+  /**
+   * Returns the live descriptor for a discovered id.
+   * @param ref - Reference identifying the skill in this source.
+   * @returns Descriptor registered for the referenced skill.
+   * @throws Error when the reference does not identify a source entry.
+   */
   async descriptor(ref: SkillRef): Promise<SkillDescriptor> {
     const entry = this.#entries.get(ref.id)
     if (!entry) throw new Error(`unknown skill: ${ref.id}`)
     return entry.descriptor
   }
 
+  /**
+   * Read the skill body or one bundled file as a byte stream.
+   * @param ref - Reference identifying the skill in this source.
+   * @param path - Optional bundled filename; omitted to read the manifest body.
+   * @returns Stream containing the requested UTF-8 or binary file content.
+   * @throws Error when the skill or requested file is not present.
+   */
   async read(ref: SkillRef, path?: string): Promise<ReadableStream<Uint8Array>> {
     const entry = this.#entries.get(ref.id)
     if (!entry) throw new Error(`unknown skill: ${ref.id}`)
@@ -88,7 +100,12 @@ export class InMemorySkillSource implements SkillSource {
     return stream(value)
   }
 
-  /** Reports byte size and current entry version for the body or a bundled file. */
+  /**
+   * Reports byte size and current entry version for the body or a bundled file.
+   * @param ref - Reference identifying the skill whose content is measured.
+   * @param path - Optional bundled filename; omitted to measure the manifest body.
+   * @returns Byte length and current source version of the requested content.
+   */
   async stat(ref: SkillRef, path?: string): Promise<{ size: number; version: string }> {
     const bytes = await new Response(await this.read(ref, path)).arrayBuffer()
     return {
@@ -97,6 +114,11 @@ export class InMemorySkillSource implements SkillSource {
     }
   }
 
+  /**
+   * List bundled files available for a discovered skill.
+   * @param ref - Reference identifying the skill in this source.
+   * @returns Bundled filenames, or an empty list when the skill is unknown or has no files.
+   */
   async list(ref: SkillRef): Promise<readonly string[]> {
     return Object.keys(this.#entries.get(ref.id)?.files ?? {})
   }

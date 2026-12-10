@@ -122,6 +122,11 @@ export * from '../chat_common/gpu_budget'
  * Reuses {@link descriptionToChatCompletionsJsonSchema} (format-agnostic: joi `describe()` → JSON
  * Schema) for the `parameters` field — LiteRT's `Tool.parameters` follows JSON Schema, same as the
  * chat-completions `function.parameters`.
+ *
+ * @param tools - Tools to expose to the model.
+ * @param deps - Schema conversion dependency.
+ * @param deps.descriptionToChatCompletionsJsonSchema - Converter for tool input descriptions.
+ * @returns Native LiteRT tool definitions.
  */
 export const toolsToLiteRtTools = (
   tools: ReadonlyArray<Tool | ArtifactTool>,
@@ -174,6 +179,11 @@ export const defaultToolsToLiteRtTools = toolsToLiteRtTools
  * that no parser catches, so the "call" leaks into the answer as prose. Teaching the model the format
  * it already knows makes its natural output parse on the first try. A concrete example is included
  * because a 2B follows a shown example far more reliably than an abstract grammar.
+ *
+ * @param tools - Tools to describe in the prompt.
+ * @param deps - Schema conversion dependency.
+ * @param deps.descriptionToChatCompletionsJsonSchema - Converter for tool input descriptions.
+ * @returns Tool definitions and call-format instructions, or an empty string without tools.
  */
 export const renderToolsAsPromptText = (
   tools: ReadonlyArray<Tool | ArtifactTool>,
@@ -214,6 +224,16 @@ export const defaultRenderToolsAsPromptText = renderToolsAsPromptText
  * degrades through the shared `unsupportedMediaPolicy` (stash text / synthetic description / throw).
  * Verify the content-item shape against the installed `.d.ts` + a real multimodal model before
  * relying on the native path.
+ *
+ * @param input - Media and rendering policy.
+ * @param input.media - Media to render.
+ * @param input.nonce - Identifier binding the fallback envelope.
+ * @param input.unsupportedMediaPolicy - Policy for media without native support.
+ * @param input.modalityEnabled - Whether the relevant native modality is enabled.
+ * @param input.renderUntrustedContent - Renderer for untrusted fallback text.
+ * @param input.renderTrustedContent - Renderer for first-party fallback text.
+ * @param input.warn - Optional warning callback.
+ * @returns LiteRT content items containing native media or framed fallback text.
  */
 export const renderMediaToLiteRtContent = async (input: {
   media: Media
@@ -264,7 +284,12 @@ export const renderMediaToLiteRtContent = async (input: {
 /** Default stash keys probed for fallback text when a policy yields no explicit list. */
 const DEFAULT_STASH_FALLBACK_KEYS = ['text:transcript', 'text:caption', 'text:description']
 
-/** Synthetic one-line description used when no stash text is available and the policy permits it. */
+/**
+ * Synthetic one-line description used when no stash text is available and the policy permits it.
+ *
+ * @param media - Media whose sanitized metadata is described.
+ * @returns A compact media description.
+ */
 const syntheticMediaDescription = (media: Media): string =>
   `[media: ${sanitizeFilenameForDescription(media.filename)}, kind=${media.kind}, mime=${sanitizeMimeType(media.mimeType, media.kind === 'image' || media.kind === 'audio' ? media.kind : undefined)}]`
 
@@ -280,6 +305,10 @@ const syntheticMediaDescription = (media: Media): string =>
  *
  * Always returns a usable string except when the policy is `'throw'` (which never returns).
  *
+ * @param media - Unsupported media to describe or retrieve stash text from.
+ * @param policy - Fallback strategy and optional stash keys.
+ * @param warn - Optional callback for fallback warnings.
+ * @returns Stashed text or a synthetic media description.
  * @throws {@link E_UNSUPPORTED_MEDIA_MODALITY} when `policy === 'throw'`.
  */
 const resolveMediaFallbackText = async (
@@ -320,6 +349,17 @@ const resolveMediaFallbackText = async (
  * `asString()` only when a producer opted into `inline: true`. Applies the trust envelope (reusing the
  * shared `renderTrustedContent`/`renderUntrustedContent`). Media results degrade to text via
  * {@link renderMediaToLiteRtContent}'s fallback path (LiteRT tool responses are text-shaped).
+ *
+ * @param input - Tool call result and rendering dependencies.
+ * @param input.toolCall - Call whose identity binds the result envelope.
+ * @param input.results - Result content, media, or artifacts to render.
+ * @param input.tool - Resolved tool whose trust flag selects the envelope.
+ * @param input.unsupportedMediaPolicy - Fallback strategy for media results.
+ * @param input.renderUntrustedContent - Renderer for untrusted results.
+ * @param input.renderTrustedContent - Renderer for trusted results.
+ * @param input.renderArtifactHandleBody - Optional renderer for non-inlined artifacts.
+ * @param input.warn - Optional warning callback.
+ * @returns A LiteRT tool response containing the framed result.
  */
 export const renderLiteRtToolResult = async (input: {
   toolCall: ToolCall
@@ -436,6 +476,45 @@ export const defaultRenderLiteRtToolResult = renderLiteRtToolResult
  *
  * Returns `{ preface, messages }` for `engine.createConversation({ preface })` then
  * `conversation.sendMessageStreaming(messages)`.
+ *
+ * @param input - Dispatch buckets, options, and rendering dependencies.
+ * @param input.systemPrompt - Base system prompt.
+ * @param input.standingInstructions - Developer instruction bucket.
+ * @param input.memories - Memory bucket.
+ * @param input.retrievables - Retrieved record bucket.
+ * @param input.messages - Conversation messages in the timeline.
+ * @param input.thoughts - Candidate reasoning entries.
+ * @param input.toolCalls - Tool calls in the timeline.
+ * @param input.tools - Registry of available tools.
+ * @param input.renderedToolCallResults - Pre-rendered responses keyed by tool call.
+ * @param input.renderCtx - Context for dynamic prompt rendering.
+ * @param input.bucketOrder - Ordering of system and timeline buckets.
+ * @param input.selfIdentity - Identity used to distinguish peer output.
+ * @param input.thoughtSurfacing - Policy for selecting thoughts.
+ * @param input.replayCompatibility - Supported opaque reasoning tags.
+ * @param input.toolDelivery - Strategy for delivering tool definitions.
+ * @param input.enableThinking - Whether thinking is enabled for the conversation.
+ * @param input.toolsToLiteRtTools - Native tool definition converter.
+ * @param input.renderToolsAsPromptText - Text-based tool definition renderer.
+ * @param input.renderThought - Thought envelope renderer.
+ * @param input.filterThoughts - Thought selection helper.
+ * @param input.renderUntrustedContent - Untrusted content envelope renderer.
+ * @param input.renderTrustedContent - Trusted content envelope renderer.
+ * @param input.renderChatCompletionsSystemPrompt - System prompt assembler.
+ * @param input.renderStandingInstructions - Developer instruction renderer.
+ * @param input.renderMemories - Memory renderer.
+ * @param input.renderRetrievables - Retrieved-record orchestrator.
+ * @param input.renderRetrievableSafetyDirective - Data-only directive renderer.
+ * @param input.renderFirstPartyRetrievables - First-party record renderer.
+ * @param input.renderThirdPartyPublicRetrievables - Public third-party record renderer.
+ * @param input.renderThirdPartyPrivateRetrievables - Private third-party record renderer.
+ * @param input.renderRetrievableHandleBody - Optional retrieved artifact handle renderer.
+ * @param input.visionModalityEnabled - Whether native image input is enabled.
+ * @param input.audioModalityEnabled - Whether native audio input is enabled.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported media.
+ * @param input.renderMediaToLiteRtContent - Media content renderer.
+ * @param input.warn - Optional warning callback.
+ * @returns The conversation preface and timeline messages.
  */
 export const buildLiteRtConversationInput = async (input: {
   systemPrompt: Tokenizable
@@ -659,7 +738,12 @@ export interface LiteRtStreamAccumulator {
   content(): string
 }
 
-/** Extract the text from a chunk's `content` (string or text-item array). */
+/**
+ * Extract the text from a chunk's `content` (string or text-item array).
+ *
+ * @param content - Content from a streamed message chunk.
+ * @returns Concatenated text items or the original string.
+ */
 const chunkContentText = (content: LiteRtMessage['content']): string => {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
@@ -671,7 +755,11 @@ const chunkContentText = (content: LiteRtMessage['content']): string => {
   return ''
 }
 
-/** Create a {@link LiteRtStreamAccumulator}. */
+/**
+ * Create a {@link LiteRtStreamAccumulator}.
+ *
+ * @returns An accumulator that merges streamed text deltas and snapshots.
+ */
 export const createLiteRtStreamAccumulator = (): LiteRtStreamAccumulator => {
   let contentBuf = ''
 

@@ -91,8 +91,10 @@ let memoizedEncoder: Promise<EncoderModule | undefined> | undefined
 let loadedEncoder: EncoderModule | undefined
 
 /**
- * @internal Test-only seam: override the encoder loader (e.g. to simulate "peer not installed"). Pass
+ * Override the encoder loader for tests (e.g. to simulate "peer not installed"). Pass
  * `undefined` to restore the default real dynamic import. Also clears the memoization cache.
+ * @param loader Replacement loader, or undefined to restore the default.
+ * @internal
  */
 export const setEncoderLoaderForTests = (loader?: EncoderLoader): void => {
   encoderLoader = loader ?? defaultEncoderLoader
@@ -100,14 +102,20 @@ export const setEncoderLoaderForTests = (loader?: EncoderLoader): void => {
   loadedEncoder = undefined
 }
 
-/** Lazily load (and memoize) the optional `@nhtio/encoder` peer. Resolves `undefined` when absent. */
+/**
+ * Lazily load (and memoize) the optional `@nhtio/encoder` peer. Resolves `undefined` when absent.
+ * @returns A promise for the encoder module, or undefined when unavailable.
+ */
 const loadEncoder = (): Promise<EncoderModule | undefined> => {
   if (!memoizedEncoder)
     memoizedEncoder = encoderLoader().then((encoder) => (loadedEncoder = encoder))
   return memoizedEncoder
 }
 
-/** Whether the encoder peer is currently available. Used to populate `ready.encoderAvailable`. */
+/**
+ * Whether the encoder peer is currently available. Used to populate `ready.encoderAvailable`.
+ * @returns A promise resolving to true when the encoder is available.
+ */
 export const isEncoderAvailable = async (): Promise<boolean> => (await loadEncoder()) !== undefined
 
 // ── Transfer marker ──────────────────────────────────────────────────────────────────────────────────
@@ -126,6 +134,9 @@ interface TransferMarked {
  * `raw` with `transferables` preserved on the {@link WireValue} envelope's `transfer` field. Node
  * transports ignore the marker entirely (structured-clone/pipe semantics don't have a transfer
  * list), so `transfer()` is safe to use in transport-agnostic code that may run over either.
+ * @param value Value to send across the transport.
+ * @param transferables Objects to include in the transfer list.
+ * @returns A marked value that the codec unwraps when sending.
  */
 export const transfer = <T>(value: T, transferables: unknown[]): T => {
   const marked: TransferMarked = { [TRANSFER_MARKER]: true, value, transferables }
@@ -137,7 +148,11 @@ const isTransferMarked = (value: unknown): value is TransferMarked =>
 
 // ── Exotic-leaf classification ───────────────────────────────────────────────────────────────────────
 
-/** Opaque-leaf types the traverser must never descend into (checked before the exotic-leaf probe). */
+/**
+ * Opaque-leaf types the traverser must never descend into (checked before the exotic-leaf probe).
+ * @param value Value to classify.
+ * @returns Whether traversal must stop at this value.
+ */
 const isOpaqueContainer = (value: unknown): boolean =>
   isInstanceOf(value, 'Date', Date) ||
   isInstanceOf(value, 'RegExp', RegExp) ||
@@ -149,7 +164,11 @@ const isOpaqueContainer = (value: unknown): boolean =>
 const isPlainError = (value: unknown): value is Error => isError(value)
 
 /** Classify a leaf as exotic (needs encoding) given the currently-loaded encoder (if any). Returns the
- *  escalation reason string for observability, or `undefined` when the leaf is ordinary. */
+ *  escalation reason string for observability, or `undefined` when the leaf is ordinary.
+ * @param value Leaf to classify.
+ * @param encoder Loaded encoder, if available.
+ * @returns The escalation reason, or undefined for an ordinary leaf.
+ */
 const classifyExotic = (value: unknown, encoder: EncoderModule | undefined): string | undefined => {
   if (typeof value === 'function') return 'function'
   if (encoder ? encoder.isError(value) : isPlainError(value)) return 'error'
@@ -160,7 +179,11 @@ const classifyExotic = (value: unknown, encoder: EncoderModule | undefined): str
 // ── Path-clone helper ─────────────────────────────────────────────────────────────────────────────────
 
 /** Clone only the containers along `path` (shallow-clone each ancestor), never the caller's original
- *  object, and never siblings off the path. Returns the new root plus a setter for the leaf at `path`. */
+ *  object, and never siblings off the path. Returns the new root plus a setter for the leaf at `path`.
+ * @param root Root value to clone along the path.
+ * @param path Property keys leading to the leaf.
+ * @returns The cloned root and a setter for the leaf.
+ */
 const cloneAlongPath = (
   root: unknown,
   path: PropertyKey[]
@@ -255,6 +278,9 @@ export interface CodecContext {
 /**
  * Encode a single call/stream argument (or return value) into a {@link WireValue} per the tiered
  * strategy described in this module's header.
+ * @param arg Value to encode.
+ * @param ctx Codec mode, label, and optional callback and escalation hooks.
+ * @returns A promise for the encoded wire value.
  *
  * @throws {@link @nhtio/adk/batteries/isolation!E_ISOLATION_ENCODER_REQUIRED} when escalation is needed
  *   but no encoder (peer or BYO) is available.
@@ -359,7 +385,10 @@ const formatPath = (path: PropertyKey[]): string =>
   path.length === 0 ? '' : `.${path.map(String).join('.')}`
 
 /** Build a `raw` {@link WireValue}, unwrapping a {@link transfer} marker into the envelope's
- *  `transfer` field when present. */
+ *  `transfer` field when present.
+ * @param value Value to wrap, optionally marked for transfer.
+ * @returns The raw wire envelope.
+ */
 const toRawWireValue = (value: unknown): WireValue => {
   if (isTransferMarked(value)) {
     return { enc: 'raw', v: value.value, transfer: value.transferables }
@@ -408,7 +437,14 @@ const assertFunctionFree = (root: unknown): void => {
 
 // ── Decode (per-argument) ────────────────────────────────────────────────────────────────────────────
 
-/** Decode a wire value, reconstructing only explicitly listed paths. */
+/**
+ * Decode a wire value, reconstructing only explicitly listed paths.
+ * @param wireValue Envelope to decode.
+ * @param mode Optional custom codec to use for encoded values.
+ * @param label Label used in decoding errors.
+ * @param limits Optional decoder resource limits.
+ * @returns A promise for the reconstructed value.
+ */
 export const decodeArgument = async (
   wireValue: WireValue,
   mode: CodecMode | undefined,
@@ -476,14 +512,23 @@ export const decodeArgument = async (
   return root
 }
 
-/** Encode a synchronous callback argument after the encoder has been loaded. */
+/**
+ * Encode a synchronous callback argument after the encoder has been loaded.
+ * @param value Function-free argument to encode.
+ * @returns The encoded wire envelope.
+ */
 export const encodeSyncCallbackArgument = (value: unknown): WireValue => {
   if (!loadedEncoder) throw new Error('Synchronous callbacks require the isolation encoder')
   assertFunctionFree(value)
   return { enc: 'nhtio', v: loadedEncoder.encode(value) }
 }
 
-/** Decode the synchronous response envelope with functions disabled. */
+/**
+ * Decode the synchronous response envelope with functions disabled.
+ * @param text Encoded response envelope.
+ * @param limits Optional decoder resource limits.
+ * @returns The decoded callback result.
+ */
 export const decodeSyncCallbackResult = (text: string, limits?: IsolationDecodeLimits): unknown => {
   if (!loadedEncoder) throw new Error('Synchronous callbacks require the isolation encoder')
   const wire = loadedEncoder.decode(text, { allowFunctions: false, limits }) as WireValue
@@ -525,7 +570,15 @@ export const decodeSyncCallbackResult = (text: string, limits?: IsolationDecodeL
   return root
 }
 
-/** Decode an argument and materialize only explicitly listed callback handles. */
+/**
+ * Decode an argument and materialize only explicitly listed callback handles.
+ * @param wire Envelope containing the encoded argument and callback paths.
+ * @param mode Optional custom codec for encoded values.
+ * @param label Label used in decoding errors.
+ * @param limits Optional decoder resource limits.
+ * @param makeCallback Factory for a callback proxy given its identifier.
+ * @returns A promise for the decoded argument with callback proxies.
+ */
 export const decodeCallbackArgument = async (
   wire: WireValue,
   mode: CodecMode | undefined,
@@ -577,7 +630,10 @@ export const decodeCallbackArgument = async (
 
 /** Register classes for `@nhtio/encoder`'s custom-encodable round-trip (sugar over `registerClass`,
  *  called lazily once the encoder is loaded). Throws `E_ISOLATION_ENCODER_REQUIRED` when classes are
- *  listed but the peer is not installed. */
+ *  listed but the peer is not installed.
+ * @param encodables Classes to register with the encoder.
+ * @returns A promise that resolves after registration.
+ */
 export const registerEncodableClasses = async (
   encodables: ReadonlyArray<{ readonly name: string }>
 ): Promise<void> => {
@@ -600,6 +656,9 @@ export const registerEncodableClasses = async (
  * When `includeRich` is `true` (both sides advertised `encoderAvailable`), ALSO attempts to encode the
  * original error via `@nhtio/encoder` onto `nhtio` — best-effort: an encode failure silently omits
  * `nhtio` rather than failing the whole error-crossing.
+ * @param err Thrown value to represent on the wire.
+ * @param includeRich Whether to attempt encoding the original error.
+ * @returns A promise for the wire error.
  */
 export const toWireError = async (err: unknown, includeRich: boolean): Promise<WireError> => {
   const isErr = isError(err)
@@ -625,6 +684,9 @@ export const toWireError = async (err: unknown, includeRich: boolean): Promise<W
  * and decodable. Falls back silently to the baseline `name`/`message`/`stack` fields on ANY decode
  * failure (missing encoder, corrupt payload, version mismatch) — the baseline is always sufficient for
  * message-signature-based classification.
+ * @param wireError Error fields received over the wire.
+ * @param limits Optional decoder resource limits.
+ * @returns A promise for the decoded or reconstructed error.
  */
 export const fromWireError = async (
   wireError: WireError,

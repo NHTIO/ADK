@@ -57,6 +57,9 @@ const mapMetricToMilvus = (metric: string): string => {
   return 'COSINE'
 }
 
+/**
+ * Vector store backed by Milvus, using strongly consistent searches and queries.
+ */
 export class MilvusVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -72,7 +75,10 @@ export class MilvusVectorStore extends BaseVectorStore {
   get #opts() {
     return this.options as MilvusVectorStoreOptions
   }
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }
@@ -288,7 +294,13 @@ export class MilvusVectorStore extends BaseVectorStore {
       throw new E_VECTOR_STORE_DELETE_FAILED([String(err)])
     }
   }
-  /** Project a raw Milvus hit into a {@link VectorMatch} per the requested projection, normalizing its score. */
+  /**
+   * Project a raw Milvus hit into a {@link VectorMatch} per the requested projection, normalizing its score.
+   * @param hit - Raw backend search hit to project.
+   * @param projection - Fields requested in the resulting match.
+   * @param metric - Distance metric used for vector comparisons.
+   * @returns The projected match with its normalized similarity score.
+   */
   projectHit(hit: any, projection: any, metric: string): VectorMatch {
     const out: VectorMatch = {}
     if (projection.id) {
@@ -309,13 +321,21 @@ export class MilvusVectorStore extends BaseVectorStore {
     }
     return out
   }
-  /** Instance wrapper over the module-level {@link translateMilvusFilter}. */
+  /**
+   * Instance wrapper over the module-level {@link translateMilvusFilter}.
+   * @param filter - Filter condition applied to the query.
+   * @returns The Milvus filter expression, or an empty string without a filter.
+   */
   translateMilvusFilter(filter?: VectorFilter): string {
     return translateMilvusFilter(filter)
   }
 }
 
-/** Translate a neutral {@link VectorFilter} into a Milvus boolean filter expression string. */
+/**
+ * Translate a neutral {@link VectorFilter} into a Milvus boolean filter expression string.
+ * @param filter - Filter condition applied to the query.
+ * @returns The Milvus filter expression, or an empty string without a filter.
+ */
 export const translateMilvusFilter = (filter?: VectorFilter): string => {
   if (!filter) return ''
   if (isRawFilter(filter)) {

@@ -26,6 +26,7 @@ export type Pooled2D = number[][]
  * Mean-pool a `[seq, hidden]` matrix into a `[hidden]` vector.
  *
  * @param rows - The per-token hidden-state rows.
+ * @returns The mean hidden-state vector, or an empty vector for no rows.
  */
 const meanPool = (rows: number[][]): number[] => {
   const seq = rows.length
@@ -44,6 +45,7 @@ const meanPool = (rows: number[][]): number[] => {
  * unchanged (no divide-by-zero).
  *
  * @param vec - The vector to normalize.
+ * @returns A new unit-length vector, or a copy of the zero vector.
  */
 export const l2Normalize = (vec: number[]): number[] => {
   let sumSq = 0
@@ -58,6 +60,7 @@ export const l2Normalize = (vec: number[]): number[] => {
  *
  * @param rows - The per-token hidden-state rows for one input.
  * @param pooling - The pooling strategy.
+ * @returns The selected or averaged hidden-state vector.
  */
 const poolOne = (rows: number[][], pooling: string): number[] => {
   switch (pooling) {

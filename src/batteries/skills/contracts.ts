@@ -89,6 +89,8 @@ export interface SkillSource {
  * iterable and cannot be duck-checked beyond "is a function", so a value passing this guard may
  * still violate the protocol. `runSkillSourceConformance`, from
  * `@nhtio/adk/batteries/skills/conformance`, is the real protocol check.
+ * @param value - Candidate source object to inspect for required method names.
+ * @returns Whether the synchronous structural surface resembles a SkillSource.
  */
 export const implementsSkillSource = (value: unknown): value is SkillSource => {
   if (value === null || typeof value !== 'object') return false

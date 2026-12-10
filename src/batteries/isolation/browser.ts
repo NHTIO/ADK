@@ -145,6 +145,9 @@ const asWireValueLike = (value: unknown): WireValueLike | undefined =>
  * the wire protocol ever puts a `WireValue` in, so envelopes without those fields (`ready`, `abort`,
  * `stream:cancel`, `shutdown`, `stream:end`, error variants) are skipped in O(1) with no property access
  * beyond the initial shape check.
+ *
+ * @param envelope - Outbound protocol message to inspect.
+ * @returns Transferables collected from its wire values.
  */
 const collectTransferables = (envelope: unknown): unknown[] => {
   const msg = asWireValueLike(envelope)
@@ -178,6 +181,10 @@ const collectTransferables = (envelope: unknown): unknown[] => {
  * `recycle()` re-enters this SAME `connect()` — since a resolver is invoked fresh on every call, it is
  * the single source of Worker creation for the service's whole lifetime (every respawn goes through it,
  * never a cached instance).
+ *
+ * @param spec - Service spec passed to a worker resolver.
+ * @param options - Worker URL or resolver and host settings.
+ * @returns A transport that spawns and monitors workers.
  */
 export const createWorkerTransport = (
   spec: IsolatedServiceSpec,
@@ -279,6 +286,9 @@ export const createWorkerTransport = (
  * only the base {@link IsolatedServiceOptions} shape; the transport-only keys were already validated
  * (and consumed) by {@link createWorkerTransport}.
  *
+ * @param spec - Service spec describing the worker facade.
+ * @param options - Worker creation and host settings.
+ * @returns An isolated service backed by a browser worker.
  * @throws {@link @nhtio/adk/batteries/isolation!E_ISOLATION_UNSUPPORTED_ENV} when no browser `Worker`
  *   global is present.
  * @throws {@link @nhtio/adk/batteries/isolation!E_INVALID_ISOLATION_OPTIONS} when `options` fails

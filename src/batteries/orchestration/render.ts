@@ -149,6 +149,8 @@ interface RenderContext {
 // ── header ───────────────────────────────────────────────────────────────────
 /**
  * Append the plan header: id, digest, revision, and the view/audience banner.
+ * @param ctx - Plan, audience, and run rendering context.
+ * @param lines - Output lines to append to.
  */
 const renderHeader = (ctx: RenderContext, lines: string[]): void => {
   const { plan, audience, view } = ctx
@@ -170,6 +172,8 @@ const renderHeader = (ctx: RenderContext, lines: string[]): void => {
 // ── provenance ───────────────────────────────────────────────────────────────
 /**
  * Append provenance: the lineage of a cloned or templated plan.
+ * @param ctx - Plan rendering context.
+ * @param lines - Output lines to append to.
  *
  * @remarks
  * A CLONE must warn that its parent already completed nodes X, Y, Z and that approving it will
@@ -211,6 +215,8 @@ const renderProvenance = (ctx: RenderContext, lines: string[]): void => {
 // ── body: traversal ──────────────────────────────────────────────────────────
 /**
  * Append the body: every node rendered in traversal order, with branch structure legible.
+ * @param ctx - Plan rendering context.
+ * @param lines - Output lines to append to.
  *
  * @remarks
  * Traversal starts from the (single) entry node, then walks the graph in a deterministic
@@ -259,6 +265,12 @@ const renderBody = (ctx: RenderContext, lines: string[]): void => {
 // ── per-node rendering ───────────────────────────────────────────────────────
 /**
  * Append one node's prose, indented to `depth` and numbered `step`.
+ * @param ctx - Plan and run rendering context.
+ * @param lines - Output lines to append to.
+ * @param node - Node to render.
+ * @param step - Display step number.
+ * @param via - Incoming edge handle, if any.
+ * @param depth - Graph traversal indentation depth.
  *
  * @remarks
  * The node-kind switch is exhaustiveness-checked with `const exhaustive: never = kind` so a new
@@ -381,6 +393,10 @@ const renderNode = (
  * Append a call's staged arguments. A `NodeRef` renders as its provenance; a literal renders as
  * its value. In `as_executed`, a `NodeRef` is additionally resolved against `run.outputs` so the
  * reader sees what the reference actually produced.
+ * @param ctx - Plan and run rendering context.
+ * @param lines - Output lines to append to.
+ * @param args - Staged call arguments.
+ * @param indent - Indentation for the rendered lines.
  */
 const renderCallArgs = (
   ctx: RenderContext,
@@ -404,6 +420,9 @@ const renderCallArgs = (
  * Describe a single staged argument value: provenance for a `NodeRef`, formatted literal
  * otherwise. In `as_executed`, a `NodeRef` is resolved against the run's outputs and the resolved
  * value is shown alongside the provenance.
+ * @param value - Staged argument to describe.
+ * @param ctx - Plan and run rendering context.
+ * @returns Argument prose, including resolved output when available.
  */
 const describeArgValue = (value: ArgValue, ctx: RenderContext): string => {
   if (NodeRefClass.isNodeRef(value)) {
@@ -427,6 +446,9 @@ const describeArgValue = (value: ArgValue, ctx: RenderContext): string => {
 
 /**
  * Format a record of staged values, key-sorted for determinism.
+ * @param rec - Staged argument record.
+ * @param ctx - Plan and run rendering context.
+ * @returns Formatted record with sorted keys.
  */
 const formatRecord = (rec: Record<string, ArgValue>, ctx: RenderContext): string => {
   const keys = Object.keys(rec).sort()
@@ -439,6 +461,9 @@ const formatRecord = (rec: Record<string, ArgValue>, ctx: RenderContext): string
  * Describe a `NodeRef` by its PROVENANCE — the node it reads, the selection, and the path — never
  * by a fabricated value. This is what an operator approves: "what the plan will do with whatever
  * step N produces", and the authority claim is the bound on that.
+ * @param ref - Node output reference to describe.
+ * @param ctx - Plan and audience rendering context.
+ * @returns Audience-specific reference provenance.
  */
 const describeNodeRef = (ref: NodeRef, ctx: RenderContext): string => {
   const source = ctx.audience === 'operator' ? '←' : '$ref'
@@ -456,6 +481,8 @@ const describeNodeRef = (ref: NodeRef, ctx: RenderContext): string => {
 
 /**
  * Render the `select` field of a `NodeRef` as prose.
+ * @param select - Output item selection.
+ * @returns Human-readable selection label.
  */
 const describeSelect = (select: NodeRef['select']): string => {
   if (typeof select === 'string') {
@@ -480,6 +507,8 @@ const describeSelect = (select: NodeRef['select']): string => {
  * Render a `BranchId` as its canonical key form. The segments carry the route; the key is the
  * injective string form the rest of the battery uses, so this matches what an operator would see
  * in any other diagnostic without inventing a second rendering.
+ * @param branch - Branch route to describe.
+ * @returns Human-readable route label.
  */
 const describeBranchId = (branch: BranchId): string => {
   const segs = branch.segments
@@ -492,6 +521,10 @@ const describeBranchId = (branch: BranchId): string => {
  * Append a call's authority claims, one per line, in the form
  * `capability · scope · verb`. These are the bounds the operator is approving, and they are fully
  * known at approval time even when arguments are staged.
+ * @param _ctx - Rendering context, unused for authority claims.
+ * @param lines - Output lines to append to.
+ * @param claims - Authority claims to render.
+ * @param indent - Indentation for the rendered lines.
  */
 const renderAuthority = (
   _ctx: RenderContext,
@@ -511,6 +544,8 @@ const renderAuthority = (
 
 /**
  * Render a single authority claim as `capability · scope · verb`.
+ * @param claim - Authority claim to describe.
+ * @returns Human-readable claim triple.
  */
 const describeAuthority = (claim: AuthorityClaim): string => {
   return `${claim.capability} · ${claim.scope} · ${claim.verb}`
@@ -534,6 +569,13 @@ const MUTATING_VERBS: ReadonlySet<AuthorityVerb> = new Set(['create', 'update', 
  * is treated as UNKNOWN (potentially mutating) — never silently safe — so an unclaimed side
  * effect stays flagged. The replay-safety and interruption lines are meaningful only for steps
  * that change something, so they stay attached to mutating (and unknown) steps.
+ * @param _ctx - Rendering context, unused for recovery details.
+ * @param lines - Output lines to append to.
+ * @param def - Call recovery settings.
+ * @param def.replaySafe - Whether repeating the call is declared safe.
+ * @param def.onIndeterminate - Recovery action after an indeterminate call.
+ * @param claims - Authority claims used to classify side effects.
+ * @param indent - Indentation for the rendered lines.
  */
 const renderCallRecovery = (
   _ctx: RenderContext,
@@ -580,6 +622,10 @@ const renderCallRecovery = (
 /**
  * Append a node's declared output fields, one per line. These are what downstream `NodeRef`s may
  * address, so they are part of the review surface.
+ * @param _ctx - Rendering context, unused for field descriptions.
+ * @param lines - Output lines to append to.
+ * @param fields - Declared output fields.
+ * @param indent - Indentation for the rendered lines.
  */
 const renderOutputFields = (
   _ctx: RenderContext,
@@ -600,6 +646,8 @@ const renderOutputFields = (
 /**
  * Render a declared field as `path: type` (with the enum's values or the string's byte cap where
  * present).
+ * @param field - Field declaration to describe.
+ * @returns Human-readable field constraints.
  */
 const describeDeclaredField = (field: DeclaredField): string => {
   switch (field.type) {
@@ -628,6 +676,10 @@ const describeDeclaredField = (field: DeclaredField): string => {
  * Append a single edge as a one-line annotation of how control leaves a node. An `error` handle
  * renders as an ABORT, never as a confirmation prompt — there is no mid-run gate in this design,
  * and a mid-run need for an answer means the plan was insufficient.
+ * @param ctx - Plan and run rendering context.
+ * @param lines - Output lines to append to.
+ * @param edge - Edge to render.
+ * @param depth - Graph traversal indentation depth.
  */
 const renderEdge = (ctx: RenderContext, lines: string[], edge: PlanEdge, depth: number): void => {
   const indent = '  '.repeat(depth)
@@ -650,6 +702,10 @@ const renderEdge = (ctx: RenderContext, lines: string[], edge: PlanEdge, depth: 
 /**
  * Append a summary of a node's outgoing edges grouped by handle, so the branch structure is
  * legible even when a reader scans a single node. Mirrors {@link renderEdge} but without depth.
+ * @param ctx - Plan rendering context.
+ * @param lines - Output lines to append to.
+ * @param nodeId - Source node whose outgoing edges are summarized.
+ * @param indent - Indentation for the rendered lines.
  */
 const renderOutcomesByHandle = (
   ctx: RenderContext,
@@ -679,6 +735,8 @@ const renderOutcomesByHandle = (
 /**
  * Render an edge handle as a human-readable label. `case_*` strips the reserved prefix so a
  * `select`'s cases read as their authored labels.
+ * @param handle - Edge handle to describe.
+ * @returns Human-readable handle label.
  */
 const describeHandle = (handle: EdgeHandle): string => {
   switch (handle) {
@@ -705,6 +763,8 @@ const describeHandle = (handle: EdgeHandle): string => {
  * Append the "Total authority requested" summary: the deduplicated union of every call's
  * authority claims, grouped by capability. This is the operator's one-glance answer to "what is
  * this plan asking to do".
+ * @param ctx - Plan rendering context.
+ * @param lines - Output lines to append to.
  */
 const renderTotalAuthority = (ctx: RenderContext, lines: string[]): void => {
   const byCapability = new Map<string, AuthorityClaim[]>()
@@ -749,6 +809,8 @@ const renderTotalAuthority = (ctx: RenderContext, lines: string[]): void => {
 /**
  * A stable ordering for verbs in the authority summary, so the same claim set always renders in
  * the same order.
+ * @param verb - Authority verb to rank.
+ * @returns Stable sort rank for the verb.
  */
 const verbRank = (verb: AuthorityVerb): number => {
   switch (verb) {
@@ -775,6 +837,9 @@ const verbRank = (verb: AuthorityVerb): number => {
  * Format an `EncodableValue` as a stable string. Total over the value domain: every member of
  * `EncodableValue` renders, and the rendering is deterministic so the same value always yields the
  * same bytes.
+ * @param value - Encodable value to format.
+ * @param ctx - Rendering context passed through recursive formatting.
+ * @returns Stable textual representation.
  *
  * @remarks
  * `Date`, `RegExp`, `Map`, `Set`, typed arrays, `ArrayBuffer`, `DataView`, bigint and the luxon
@@ -856,6 +921,9 @@ const formatValue = (value: EncodableValue, ctx: RenderContext): string => {
 
 /**
  * Format a plain `EncodableValue` record with sorted keys.
+ * @param rec - Encodable record to format.
+ * @param ctx - Rendering context passed to value formatting.
+ * @returns Formatted record with sorted keys.
  */
 const formatEncodableRecord = (rec: Record<string, EncodableValue>, ctx: RenderContext): string => {
   const keys = Object.keys(rec).sort()
@@ -866,6 +934,9 @@ const formatEncodableRecord = (rec: Record<string, EncodableValue>, ctx: RenderC
 // ── run projection helpers ───────────────────────────────────────────────────
 /**
  * The rolled-up status of a node for the `as_executed` view, or `undefined` for `as_planned`.
+ * @param ctx - Plan and run rendering context.
+ * @param nodeId - Node whose status is requested.
+ * @returns Rolled-up node status, if available.
  */
 const nodeStatus = (ctx: RenderContext, nodeId: NodeId): string | undefined => {
   if (ctx.view !== 'as_executed' || !ctx.run) return undefined
@@ -875,6 +946,9 @@ const nodeStatus = (ctx: RenderContext, nodeId: NodeId): string | undefined => {
 /**
  * Resolve a `NodeRef` against an `OutputTable`, returning a formatted string of its selected
  * value(s) or `undefined` when the referenced output is absent (the run did not produce it).
+ * @param ref - Reference selecting an output and optional path.
+ * @param outputs - Run output table to search.
+ * @returns Formatted selected value, or undefined if absent.
  *
  * @remarks
  * The key is the same `${nodeId}:${branchKey(branchId)}` the rest of the battery uses, so this
@@ -918,6 +992,9 @@ const resolveNodeRef = (ref: NodeRef, outputs: RunProjection['outputs']): string
 
 /**
  * Read a dot-path from a record, returning `undefined` when any segment is absent.
+ * @param root - Record to traverse.
+ * @param path - Dot-separated field path.
+ * @returns Value at the path, or undefined if missing.
  */
 const readPath = (
   root: Record<string, EncodableValue>,
@@ -936,6 +1013,8 @@ const readPath = (
 
 /**
  * Format a resolved value for inline display next to a ref's provenance.
+ * @param value - Resolved output value.
+ * @returns Inline representation of the value.
  */
 const formatResolvedValue = (value: unknown): string => {
   if (Array.isArray(value)) {
@@ -954,6 +1033,8 @@ const formatResolvedValue = (value: unknown): string => {
  * registration into a display path), we re-derive the same length-prefixed form the encoding
  * battery documents as its injective key. This mirrors `branchKey` exactly; the encoding battery's
  * own implementation is the authority and this is a display-side echo of it.
+ * @param branch - Branch route to encode.
+ * @returns Canonical length-prefixed branch key.
  */
 const branchKeyOfString = (branch: BranchId): string => {
   if (branch.segments.length === 0) return ''
@@ -971,6 +1052,8 @@ const branchKeyOfString = (branch: BranchId): string => {
 
 /**
  * Render an interruption cause as a one-line label for the header.
+ * @param cause - Recorded interruption, if present.
+ * @returns Human-readable interruption label.
  */
 const describeInterruption = (cause: RunProjection['interruption']): string => {
   if (!cause) return 'unknown'

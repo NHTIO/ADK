@@ -30,6 +30,9 @@ const base64ToUtf8 = (b64: string): string => {
  * Convert a numeric HTML-entity code point to its string, handling astral characters correctly.
  * Returns the original entity text `fallback` for code points outside the valid Unicode range
  * (0 – 0x10FFFF) so `String.fromCodePoint` never throws a RangeError.
+ * @param cp - Numeric code point parsed from a decimal or hexadecimal entity.
+ * @param fallback - Original entity text to retain when the code point is invalid.
+ * @returns Unicode character for a valid code point, otherwise the fallback text.
  */
 const codePointToString = (cp: number, fallback: string): string => {
   if (!Number.isInteger(cp) || cp < 0 || cp > 0x10ffff) return fallback

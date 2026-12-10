@@ -115,6 +115,9 @@ export interface CloudflareVectorizeVectorStoreOptions extends BaseVectorStoreOp
   }
 }
 
+/**
+ * Vector store backed by Cloudflare Vectorize indexes, with local filtering of search candidates.
+ */
 export class CloudflareVectorizeVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -134,7 +137,10 @@ export class CloudflareVectorizeVectorStore extends BaseVectorStore {
     return this.options as CloudflareVectorizeVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined' && typeof fetch !== 'undefined'
   }

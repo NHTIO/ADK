@@ -47,10 +47,20 @@ import type {
 /** The set of platforms this adapter can synthesize on. */
 const SUPPORTED_PLATFORMS: ReadonlySet<NativeTtsPlatform> = new Set(['darwin', 'linux', 'win32'])
 
-/** Clamp `n` into the inclusive `[min, max]` band. */
+/**
+ * Clamp `n` into the inclusive `[min, max]` band.
+ * @param n - Rate to constrain.
+ * @param min - Inclusive lower bound.
+ * @param max - Inclusive upper bound.
+ * @returns The rate constrained to the given bounds.
+ */
 const clamp = (n: number, min: number, max: number): number => Math.min(Math.max(n, min), max)
 
-/** Round to the nearest integer (half-up). */
+/**
+ * Round to the nearest integer (half-up).
+ * @param n - Rate to round.
+ * @returns The nearest integer.
+ */
 const round = (n: number): number => Math.round(n)
 
 /**
@@ -69,6 +79,7 @@ export class NativeTtsAdapter {
    * Whether this battery is available. `true` whenever a Node `process` is present on a supported
    * {@link NativeTtsPlatform} — the engine itself is the platform's own binary, so there is no peer
    * dependency to probe.
+   * @returns Whether the current Node platform is supported.
    */
   public static isAvailable(): boolean {
     return (
@@ -79,6 +90,7 @@ export class NativeTtsAdapter {
   }
 
   /**
+   * Create an adapter with validated native speech options.
    * @param options - Constructor options. **All optional**; validated eagerly against
    *   {@link @nhtio/adk/batteries/tts/native!nativeTtsOptionsSchema}. Pass `undefined` for zero-config.
    * @throws {@link @nhtio/adk/batteries/tts/native!E_INVALID_NATIVE_TTS_OPTIONS} when invalid.
@@ -87,7 +99,10 @@ export class NativeTtsAdapter {
     this.#options = validateOptions(options ?? {})
   }
 
-  /** Instance availability probe (honours an injected `isAvailable`). */
+  /**
+   * Instance availability probe (honours an injected `isAvailable`).
+   * @returns Whether the configured engine is available.
+   */
   isAvailable(): boolean {
     return (this.#options.isAvailable ?? NativeTtsAdapter.isAvailable)()
   }
@@ -106,6 +121,7 @@ export class NativeTtsAdapter {
    * Resolve the default binary executor lazily: a `node:child_process` `execFile` wrapper that runs
    * the invocation WITHOUT a shell (no interpolation) and aborts the child via an `AbortController`
    * when `timeoutMs` elapses, setting `timedOut: true` on the result.
+   * @returns An executor that runs speech binaries without a shell.
    */
   async #getDefaultExecutor(): Promise<TtsBinaryExecutor> {
     const { execFile } = await import('node:child_process')
@@ -160,7 +176,10 @@ export class NativeTtsAdapter {
     }
   }
 
-  /** Resolve the default filesystem seam lazily: `node:fs/promises`. */
+  /**
+   * Resolve the default filesystem seam lazily: `node:fs/promises`.
+   * @returns File read and unlink operations for scratch audio.
+   */
   async #getDefaultFs(): Promise<TtsFsLike> {
     const fs = await import('node:fs/promises')
     return {
@@ -169,13 +188,19 @@ export class NativeTtsAdapter {
     }
   }
 
-  /** Resolve the default scratch directory lazily: `node:os` `tmpdir()`. */
+  /**
+   * Resolve the default scratch directory lazily: `node:os` `tmpdir()`.
+   * @returns A function that supplies the system temporary directory.
+   */
   async #getDefaultTmpdir(): Promise<() => string> {
     const os = await import('node:os')
     return () => os.tmpdir()
   }
 
-  /** Resolve the default scratch filename stem lazily: `crypto.randomUUID()`. */
+  /**
+   * Resolve the default scratch filename stem lazily: `crypto.randomUUID()`.
+   * @returns A function that generates unique scratch filename stems.
+   */
   async #getDefaultRandomName(): Promise<() => string> {
     const crypto = await import('node:crypto')
     return () => crypto.randomUUID()

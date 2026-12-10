@@ -31,7 +31,12 @@ const generatedName = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/
 const encoder = new TextEncoder()
 const truncation = '\n[output truncated]'
 
-/** Validate a value before putting it in argv. Values are never shell-interpolated. */
+/**
+ * Validate a value before putting it in argv. Values are never shell-interpolated.
+ * @param value - User-provided argument value to pass as a single argv item.
+ * @param name - Parameter name included in any validation error.
+ * @returns String value safe to pass as an argv entry.
+ */
 export const assertArgvValue = (value: unknown, name: string): string => {
   const text = String(value)
   if (text.startsWith('-') || text.includes('\0'))
@@ -54,7 +59,11 @@ const slashPath = (value: string): string => {
   }
 }
 
-/** Validate and normalise a source-owned filename. Leading separators are rejected first. */
+/**
+ * Validate and normalise a source-owned filename. Leading separators are rejected first.
+ * @param value - Source-declared path that must remain inside the skill subtree.
+ * @returns Normalized relative path safe for workspace access.
+ */
 export const validateSkillSourcePath = (value: string): string => slashPath(value)
 
 const descendant = (child: string, parent: string): boolean => {
@@ -74,6 +83,9 @@ const covered = (deny: string, by: string): boolean =>
 /**
  * Check the battery's path-aware policy subset relation. This is intentionally conservative:
  * globs supplied by a per-call policy are undecidable and fail closed.
+ * @param perCall - Restrictive policy requested for this script invocation.
+ * @param session - Session policy that bounds what the invocation may request.
+ * @throws {@link E_SKILL_SCRIPT_POLICY_WIDENED} when per-call access exceeds session policy.
  */
 export const assertPolicySubset = (perCall: SandboxPolicy, session: SandboxPolicy): void => {
   if (perCall.filesystem.disabled || session.filesystem.disabled)
@@ -116,7 +128,12 @@ const validateParam = (param: SkillScriptParam): void => {
     throw new E_SKILL_MANIFEST_INVALID([`enum ${param.name}`])
 }
 
-/** Validate a declaration, including the provider-safe generated tool name. */
+/**
+ * Validate a declaration, including the provider-safe generated tool name.
+ * @param skillId - Skill identifier used to namespace the generated tool.
+ * @param spec - Script declaration whose name and arguments are validated.
+ * @returns Provider-safe name for the forged script tool.
+ */
 export const validateSkillScript = (skillId: string, spec: SkillScriptSpec): string => {
   const name = `run_${skillId}_${spec.name}`
   if (!generatedName.test(name)) throw new E_SKILL_MANIFEST_INVALID([`${skillId}/${spec.name}`])
@@ -212,7 +229,21 @@ const drain = async (
   }
 }
 
-/** Forge one fixed-schema script tool. The record liveness check is synchronous and precedes all awaits. */
+/**
+ * Forge one fixed-schema script tool. The record liveness check is synchronous and precedes all awaits.
+ * @param o - Runtime, policy, and declaration inputs for the script tool.
+ * @param o.skill - Loaded skill identity used for metadata and output provenance.
+ * @param o.skill.id - Stable skill identifier included in tool and retrievable names.
+ * @param o.skill.version - Skill version recorded on the forged tool.
+ * @param o.skill.trustTier - Declared skill provenance used to floor output trust.
+ * @param o.record - Live skill record that prevents execution after unload.
+ * @param o.spec - Validated script path, interpreter, and parameter declaration.
+ * @param o.config - Script runtime, limits, interpreters, and workspace services.
+ * @param o.sessionPolicy - Maximum sandbox policy permitted for this session.
+ * @param o.gate - Optional approval gate run before executing the script.
+ * @param o.materializedRoot - Workspace root containing the skill's materialized files.
+ * @returns Tool that executes the script under the configured sandbox policy.
+ */
 export const forgeSkillScriptTool = (o: {
   skill: {
     readonly id: string
@@ -348,7 +379,11 @@ export const forgeSkillScriptTool = (o: {
   })
 }
 
-/** Materialise a source file list after validating every source-owned path. */
+/**
+ * Materialise a source file list after validating every source-owned path.
+ * @param paths - Source-provided filenames to normalize and constrain to the skill subtree.
+ * @returns Validated relative paths in their original order.
+ */
 export const validateMaterializedPaths = (paths: readonly string[]): readonly string[] =>
   paths.map(validateSkillSourcePath)
 

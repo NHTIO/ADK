@@ -31,7 +31,11 @@ import type { NextFn } from '@nhtio/middleware'
 
 const DEFAULT_REQUEST_TIMEOUT = 65_000
 
-/** Throw the battery-scoped config error. */
+/**
+ * Throw the battery-scoped config error.
+ * @param reason - Configuration problem to include in the exception.
+ * @throws {@link E_INVALID_SCRAPPER_CONFIG} with the supplied reason.
+ */
 export const failConfig = (reason: string): never => {
   throw new E_INVALID_SCRAPPER_CONFIG([reason])
 }
@@ -58,13 +62,22 @@ export interface ScrapperParamSpec {
   description: string
 }
 
-/** Serialise a parameter value to its wire string. */
+/**
+ * Serialise a parameter value to its wire string.
+ * @param value - Parameter value selected from fixed or validated arguments.
+ * @returns String representation sent in the request query.
+ */
 const toWire = (value: unknown): string => String(value)
 
 /**
  * Build the model-facing input schema from a verb's param specs and the factory's disposition.
  * `url` is always required. A `fixed` param is omitted (the model can't set it); a `defaults` param
  * gets `.default(value)`; everything else is `.optional()`.
+ * @param specs - Curated parameters to expose in the model input schema.
+ * @param fixed - Values pinned by configuration and hidden from model input.
+ * @param defaults - Model-visible parameters with configured default values.
+ * @param extra - Additional schema fields such as the output-format selector.
+ * @returns Validator schema for the tool's model-facing arguments.
  */
 export const buildScrapperSchema = (
   specs: ScrapperParamSpec[],
@@ -93,6 +106,11 @@ export const buildScrapperSchema = (
  * else the validated model/default value; then `fixedQuery` raw passthrough is layered on. `url`
  * is handled separately (it is the search target, never pinned).
  *
+ * @param args - Validated model arguments for this call.
+ * @param specs - Parameter definitions mapping model keys to wire names.
+ * @param fixed - Configured values that override model arguments.
+ * @param fixedQuery - Additional raw wire parameters always included.
+ * @returns Query parameters keyed by their wire names.
  * @remarks
  * An empty string (`''`) is deliberately treated the same as `undefined`/`null` and never
  * forwarded — this is what lets the schema's `.allow('')` on optional string specs actually
@@ -142,7 +160,7 @@ export interface ScrapperRequestContext {
 /**
  * Mutable context handed to each output-pipeline stage **after** the response JSON is parsed.
  *
- * @typeParam R - The verb's normalised result type (article object or links payload).
+ * @template R - The verb's normalised result type (article object or links payload).
  */
 export interface ScrapperResponseContext<R> {
   /** The tool's name (read-only). */
@@ -224,7 +242,13 @@ export interface ScrapperVerb<R> {
   normalize: (body: Record<string, unknown>) => R
 }
 
-/** Parse a Scrapper error body (`{ detail: [{ msg }] }`) into a single message, best-effort. */
+/**
+ * Parse a Scrapper error body (`{ detail: [{ msg }] }`) into a single message, best-effort.
+ * @param body - Parsed error response body, when JSON parsing succeeded.
+ * @param status - HTTP status code returned by the instance.
+ * @param statusText - HTTP reason phrase returned by the instance.
+ * @returns Best available detail message or a formatted HTTP status.
+ */
 const parseScrapperError = (body: unknown, status: number, statusText: string): string => {
   if (body && typeof body === 'object' && Array.isArray((body as { detail?: unknown }).detail)) {
     const detail = (body as { detail: Array<{ msg?: unknown; loc?: unknown }> }).detail
@@ -244,6 +268,11 @@ const parseScrapperError = (body: unknown, status: number, statusText: string): 
 /**
  * Build a configured Scrapper {@link Tool} from validated config + an already-resolved sync
  * artifact constructor. Shared by every verb and by both the async and sync factories.
+ * @param verb - Endpoint, parameter definitions, and normalizer for this Scrapper operation.
+ * @param config - User configuration for tool naming, pipelines, output, and request behavior.
+ * @param instanceUrl - Validated base URL of the target Scrapper instance.
+ * @param artifactConstructor - Lazily supplies the artifact class used for tool output.
+ * @returns Configured tool that invokes the Scrapper endpoint.
  */
 export const assembleScrapperTool = <P, R>(
   verb: ScrapperVerb<R>,
@@ -364,7 +393,12 @@ export const assembleScrapperTool = <P, R>(
   })
 }
 
-/** Validate `instanceUrl` and return the trailing-slash-normalised base. */
+/**
+ * Validate `instanceUrl` and return the trailing-slash-normalised base.
+ * @param config - Configuration containing the target instance address.
+ * @param config.instanceUrl - Base URL used for Scrapper requests.
+ * @returns Validated URL with trailing slashes removed.
+ */
 export const validateScrapperInstanceUrl = (config: { instanceUrl?: string }): string => {
   if (typeof config?.instanceUrl !== 'string' || config.instanceUrl.trim() === '') {
     failConfig('instanceUrl is required')

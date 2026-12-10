@@ -105,7 +105,12 @@ export const defaultResolveMedia: MediaResolverFn = (ctx, mediaId) => {
   return undefined
 }
 
-/** Enumerate every Media visible in the turn (for `list_media` and MEDIA_NOT_FOUND hints). */
+/**
+ * Enumerate every Media visible in the turn (for `list_media` and MEDIA_NOT_FOUND hints).
+ *
+ * @param ctx - Dispatch context containing turn attachments and tool results.
+ * @returns Visible media summaries and their origins.
+ */
 const enumerateMedia = (
   ctx: DispatchContext
 ): Array<{
@@ -165,17 +170,32 @@ const failure = (code: string, message: string): string => `Error (${code}): ${m
  * Extract the format token from an `empty:<format>` sentinel id, or undefined for normal ids.
  * Harness-minted ids are UUIDs, which can never start with `empty:` — the sentinel occupies
  * input space that was previously a guaranteed MEDIA_NOT_FOUND.
+ *
+ * @param mediaId - Media identifier or empty-media sentinel.
+ * @returns The normalized format token, or undefined for a normal identifier.
  */
 const emptyFormatOf = (mediaId: string): string | undefined => {
   if (!mediaId.toLowerCase().startsWith('empty:')) return undefined
   return mediaId.slice('empty:'.length).trim().toLowerCase()
 }
 
-/** The format tokens creatable in this deployment (reachable from {@link EMPTY_MIME}). */
+/**
+ * List format tokens creatable in this deployment (reachable from {@link EMPTY_MIME}).
+ *
+ * @param registry - Configured engine registry.
+ * @returns Reachable output format tokens.
+ */
 const creatableFormats = (registry: EngineRegistry): readonly string[] =>
   registry.convertTargets(EMPTY_MIME)
 
-/** Materialize a new blank media payload for the sentinel, or a model-actionable failure. */
+/**
+ * Materialize a new blank media payload for the sentinel, or a model-actionable failure.
+ *
+ * @param registry - Engine registry used to generate the media.
+ * @param format - Requested blank output format.
+ * @param signal - Optional cancellation signal.
+ * @returns The generated payload or a failure explaining why it cannot be created.
+ */
 const materializeEmpty = async (
   registry: EngineRegistry,
   format: string,
@@ -223,14 +243,26 @@ const mediaKindOf = (mimeType: string): 'image' | 'audio' | 'video' | 'document'
   return 'document'
 }
 
-/** Load a resolved Media's bytes into a pipeline payload. */
+/**
+ * Load a resolved Media's bytes into a pipeline payload.
+ *
+ * @param media - Resolved media whose bytes should be read.
+ * @returns The bytes, MIME type, and filename for pipeline execution.
+ */
 const toPayload = async (media: Media): Promise<StepPayload> => ({
   bytes: await media.asBytes(),
   mimeType: media.mimeType,
   filename: media.filename,
 })
 
-/** Persist a payload through the dispatch byte conduit and mint a first-party Media. */
+/**
+ * Persist a payload through the dispatch byte conduit and mint a first-party Media.
+ *
+ * @param ctx - Dispatch context providing byte storage.
+ * @param payload - Pipeline output to persist.
+ * @param toolName - Producing tool name recorded as provenance.
+ * @returns A media object backed by the stored bytes.
+ */
 const toMedia = async (
   ctx: DispatchContext,
   payload: StepPayload,
@@ -248,7 +280,14 @@ const toMedia = async (
   })
 }
 
-/** Render a plan result as a tool handler return value. */
+/**
+ * Render a plan result as a tool handler return value.
+ *
+ * @param ctx - Dispatch context providing byte storage.
+ * @param result - Pipeline result to render.
+ * @param toolName - Producing tool name recorded as provenance.
+ * @returns Rendered text or stored media outputs.
+ */
 const renderResult = async (
   ctx: DispatchContext,
   result: PlanResult,
@@ -261,7 +300,15 @@ const renderResult = async (
   return typeof result.data === 'string' ? result.data : JSON.stringify(result.data, null, 2)
 }
 
-/** Resolve + acquire the input media or produce a model-actionable failure string. */
+/**
+ * Resolve + acquire the input media or produce a model-actionable failure string.
+ *
+ * @param ctx - Dispatch context containing visible media and cancellation.
+ * @param registry - Engine registry for blank-media generation.
+ * @param resolveMedia - Resolver for existing media identifiers.
+ * @param mediaId - Input identifier or empty-media sentinel.
+ * @returns The acquired payload or an actionable failure.
+ */
 const acquire = async (
   ctx: DispatchContext,
   registry: EngineRegistry,
@@ -291,7 +338,14 @@ const acquire = async (
   return { ok: true, payload: await toPayload(media) }
 }
 
-/** Build a per-run @id ref resolver bound to this dispatch's visible media. */
+/**
+ * Build a per-run @id ref resolver bound to this dispatch's visible media.
+ *
+ * @param ctx - Dispatch context containing visible media and cancellation.
+ * @param registry - Engine registry for blank-media generation.
+ * @param resolveMedia - Resolver for existing media identifiers.
+ * @returns A resolver that loads referenced payloads for this run.
+ */
 const refResolverFor =
   (ctx: DispatchContext, registry: EngineRegistry, resolveMedia: MediaResolverFn) =>
   async (id: string): Promise<StepPayload> => {
@@ -314,7 +368,14 @@ const refResolverFor =
     return toPayload(media)
   }
 
-/** Run the optional gate; a throw becomes the tool's error (standard downstream wrapping). */
+/**
+ * Run the optional gate; a throw becomes the tool's error (standard downstream wrapping).
+ *
+ * @param gate - Optional authorization hook.
+ * @param ctx - Current dispatch context.
+ * @param tool - Name of the tool being invoked.
+ * @param args - Arguments presented to the tool.
+ */
 const runGate = async (
   gate: ToolGateFn | undefined,
   ctx: DispatchContext,
@@ -324,7 +385,12 @@ const runGate = async (
   if (gate) await gate(ctx, { tool, args })
 }
 
-/** Map a thrown pipeline error to a readable failure string the model can act on. */
+/**
+ * Map a thrown pipeline error to a readable failure string the model can act on.
+ *
+ * @param err - Error thrown by pipeline execution.
+ * @returns An actionable message for media errors; other errors are rethrown.
+ */
 const renderError = (err: unknown): string => {
   if (isError(err) && err.name.startsWith('E_MEDIA_')) {
     return failure(err.name.replace(/^E_MEDIA_/, ''), err.message)
@@ -353,6 +419,9 @@ const verbHelp = (spec: VerbSpec): string => {
  * Generate the model-facing grammar text for the configured deployment: only available verbs,
  * with arg signatures, plus few-shot examples rendered from real plans via `toPipe` so they
  * can never drift from the parser.
+ *
+ * @param pipeline - Configured pipeline whose capabilities narrow the grammar.
+ * @returns Model-facing verb descriptions and examples.
  */
 const grammarText = (pipeline: MediaPipeline): string => {
   const available = new Set(availableVerbs(pipeline.capabilities))
@@ -507,7 +576,12 @@ ${grammarText(pipeline)}`
   })
 }
 
-/** Convert a granular tool's flat args into the verb's op args (drops media_id). */
+/**
+ * Convert a granular tool's flat args into the verb's op args (drops media_id).
+ *
+ * @param args - Flat tool arguments including the input media identifier.
+ * @returns Defined operation arguments without `media_id`.
+ */
 const opArgsFrom = (args: Record<string, unknown>): Record<string, MediaArgValue> => {
   const out: Record<string, MediaArgValue> = {}
   for (const [k, v] of Object.entries(args)) {
@@ -581,7 +655,12 @@ const granularSchemaFor = (
   return validator.object(shape)
 }
 
-/** Normalize a granular tool's media-ref string args to MediaRef IR values. */
+/**
+ * Normalize a granular tool's media-ref string args to MediaRef IR values.
+ *
+ * @param spec - Verb specification identifying media-reference arguments.
+ * @param args - Operation arguments to normalize in place.
+ */
 const normalizeRefArgs = (spec: VerbSpec, args: Record<string, MediaArgValue>): void => {
   for (const [argName, arg] of Object.entries(spec.args)) {
     const value = args[argName]

@@ -21,7 +21,11 @@ import type { VectorFilter } from '../filters'
 import type { SearchPlan, UpsertPlan, DeletePlan, CollectionSpec } from '../plan'
 import type { VectorMatch, VectorStoreCapabilities, BaseVectorStoreOptions } from '../types'
 
-/** Translate a neutral {@link VectorFilter} into a Qdrant filter object. */
+/**
+ * Translate a neutral {@link VectorFilter} into a Qdrant filter object.
+ * @param filter - Filter condition applied to the query.
+ * @returns The backend filter, or undefined when no filter is supplied.
+ */
 export const translateQdrantFilter = (
   filter?: VectorFilter
 ): Record<string, unknown> | undefined => {
@@ -131,6 +135,9 @@ const uuidFromId = (id: string): string => {
   )
 }
 
+/**
+ * Vector store backed by Qdrant, supporting named vectors and wait-for-completion writes.
+ */
 export class QdrantVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -145,7 +152,10 @@ export class QdrantVectorStore extends BaseVectorStore {
   get #opts() {
     return this.options as QdrantVectorStoreOptions
   }
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }
@@ -293,7 +303,13 @@ export class QdrantVectorStore extends BaseVectorStore {
       throw new E_VECTOR_STORE_DELETE_FAILED([String(err)])
     }
   }
-  /** Project a raw Qdrant hit into a {@link VectorMatch} per the requested projection, normalizing its score. */
+  /**
+   * Project a raw Qdrant hit into a {@link VectorMatch} per the requested projection, normalizing its score.
+   * @param hit - Raw backend search hit to project.
+   * @param projection - Fields requested in the resulting match.
+   * @param metric - Distance metric used for vector comparisons.
+   * @returns The projected match with its normalized similarity score.
+   */
   projectHit(hit: any, projection: any, metric: string): VectorMatch {
     const out: VectorMatch = {}
     const payload = hit.payload || {}
@@ -324,7 +340,11 @@ export class QdrantVectorStore extends BaseVectorStore {
     }
     return out
   }
-  /** Instance wrapper over the module-level {@link translateQdrantFilter}. */
+  /**
+   * Instance wrapper over the module-level {@link translateQdrantFilter}.
+   * @param filter - Filter condition applied to the query.
+   * @returns The backend filter, or undefined when no filter is supplied.
+   */
   translateQdrantFilter(filter?: VectorFilter): Record<string, unknown> | undefined {
     return translateQdrantFilter(filter)
   }

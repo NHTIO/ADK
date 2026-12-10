@@ -42,6 +42,8 @@ export interface CreateVectorStoreConfig<
  * resolver) to a BaseVectorStore subclass ctor; optional availability gate; construct; return
  * asCallable(). Async so that `client: () => import('…')` can lazily load the adapter (and its
  * driver) only when the store is actually created.
+ * @param config - Adapter constructor, store options, and availability settings.
+ * @returns A callable store backed by the resolved adapter.
  */
 export const createVectorStore = async <O extends BaseVectorStoreOptions = BaseVectorStoreOptions>(
   config: CreateVectorStoreConfig<O>

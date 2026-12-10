@@ -121,7 +121,13 @@ export const exceljsEngine = (options: ExceljsEngineOptions = {}): MediaEngine =
 
 // ── op implementations (moved from steps/sheet.ts; styling-preserving by library) ───────────
 
-/** Resolve the target worksheet from the frozen `sheet=` rule (bare number=index, string=name). */
+/**
+ * Resolve the target worksheet from the frozen `sheet=` rule (bare number=index, string=name).
+ *
+ * @param wb - Workbook containing the target worksheet.
+ * @param sheetArg - Worksheet name or 1-based index, defaulting to the first sheet.
+ * @returns The selected worksheet.
+ */
 const resolveSheet = (wb: ExcelJSNS.Workbook, sheetArg: unknown): ExcelJSNS.Worksheet => {
   if (sheetArg === undefined || sheetArg === null) {
     const first = wb.worksheets[0]
@@ -166,7 +172,14 @@ const asCellValue = (value: unknown): ExcelJSNS.CellValue => {
   throw new Error(`cell values must be string, number, boolean, or null; got ${typeof value}`)
 }
 
-/** Apply one structural op to the workbook in place; returns the change summary. */
+/**
+ * Apply one structural op to the workbook in place.
+ *
+ * @param wb - Workbook to edit.
+ * @param op - Structural operation identifier.
+ * @param args - Arguments for the selected operation.
+ * @returns Counts and warnings describing the edit.
+ */
 const applyEdit = (
   wb: ExcelJSNS.Workbook,
   op: string,

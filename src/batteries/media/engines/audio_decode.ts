@@ -56,6 +56,8 @@ const channelsOf = (buffer: AudioBufferLike): Float32Array[] => {
 /**
  * Mint one second of 16-bit mono silence at 44100 Hz as a canonical RIFF/WAVE file — the
  * 44-byte header plus zeroed sample data. Pure bytes, zero dependencies.
+ *
+ * @returns A complete WAV file containing one second of silence.
  */
 const makeSilentWav = (): Uint8Array => {
   const sampleRate = 44_100

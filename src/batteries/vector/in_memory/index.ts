@@ -19,6 +19,9 @@ interface StoredRow {
   metadata?: Record<string, unknown>
 }
 
+/**
+ * In-memory vector store that scans stored records for similarity and metadata matches.
+ */
 export class InMemoryVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -32,7 +35,10 @@ export class InMemoryVectorStore extends BaseVectorStore {
   #collections = new Map<string, Map<string, StoredRow>>()
   #dims = new Map<string, number>()
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return true
   }

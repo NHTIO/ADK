@@ -56,6 +56,8 @@ import type {
  * `.cause`. This guarantees an `E_LLM_EXECUTION_EXECUTOR_ERROR` (or any wrapper) always carries a
  * meaningful, Error-shaped cause: the true failure is never reduced to the generic default message, and
  * downstream root-cause unwrapping / `isError` checks keep working.
+ * @param value Thrown or nacked value to normalize.
+ * @returns The original error or a new error preserving the thrown value as its cause.
  */
 const toErrorCause = (value: unknown): Error => {
   if (isError(value)) return value
@@ -105,6 +107,8 @@ const toErrorCause = (value: unknown): Error => {
  * `message` is assigned post-construction rather than passed in: the exception is produced by
  * `createException`, whose constructor takes only {@link @nhtio/adk!ExceptionOptions} (no message
  * override), and widening that public signature is not worth the reach of this change.
+ * @param value Executor failure to wrap.
+ * @returns An executor exception with the original failure as its cause.
  */
 const executorError = (value: unknown): BaseException => {
   const cause = toErrorCause(value)
@@ -234,6 +238,12 @@ export class DispatchRunner {
    * Construction is gated by an internal sentinel `token` — call the static
    * {@link DispatchRunner.dispatch} entry point instead of `new`.
    *
+   * @param token Internal construction sentinel.
+   * @param sourceCtx Parent turn context, if present.
+   * @param turnInputPipeline Middleware run before each executor iteration.
+   * @param turnOutputPipeline Middleware run after each executor iteration.
+   * @param hooks Functional hook registrations.
+   * @param observers Observability hook registrations.
    * @internal
    */
   constructor(
@@ -532,6 +542,8 @@ export class DispatchRunner {
    * Per-id stream state lives on closure-captured `Map`s, so it persists across iterations of
    * the dispatch but cannot leak between dispatches (the runner itself is single-use and
    * garbage-collected after `dispatch()` returns).
+   * @param ctx Dispatch context to bind to the helpers.
+   * @returns Helpers for emitting content and observability events in this dispatch.
    */
   #buildHelpers(ctx: DispatchContext): DispatchExecutorHelpers {
     const observabilityHooks = this.#observabilityHooks
@@ -683,6 +695,7 @@ export class DispatchRunner {
    * 4. Register each forged tool into `ctx.tools` (`overwrite:true` → idempotent re-register within a run).
    * 5. Bind ephemeral pruning to `ack` exactly once per dispatch (the forged tools are `ephemeral:true`, so
    *    they are pruned when the dispatch acks — the lifecycle is unchanged from the battery-local era).
+   * @param ctx Dispatch context containing the current artifacts and tool registry.
    */
   #forgeArtifactTools(ctx: DispatchContext): void {
     // 1. Drop stale forged readers from a prior iteration (their callId enum excludes newer calls).
@@ -947,6 +960,9 @@ export class DispatchRunner {
    * the identical bug if this method just appended). `set` is rebuilt in place via `clear()` +
    * re-add, rather than reassigned, since `TurnContext` exposes no setter for these Sets — only
    * `set.add`/`set.delete` are available to a caller outside the class.
+   * @param set Parent collection to update in place.
+   * @param id Identifier of the members to replace.
+   * @param replacement Updated member to insert at the first matching position.
    */
   #replaceById<T extends { id: string }>(set: Set<T>, id: string, replacement: T): void {
     const rebuilt: T[] = []

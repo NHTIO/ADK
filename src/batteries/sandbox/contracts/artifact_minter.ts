@@ -19,6 +19,10 @@ export const artifactMinterSchema = validator
     return helpers.error('any.invalid')
   })
 
-/** Structural guard. */
+/**
+ * Structural guard.
+ * @param value - Candidate registry checked for a formats method.
+ * @returns Whether the candidate has a callable formats method.
+ */
 export const implementsArtifactMinter = (value: unknown): value is ArtifactMinter =>
   passesSchema(artifactMinterSchema, value)

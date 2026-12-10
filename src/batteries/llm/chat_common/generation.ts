@@ -90,7 +90,12 @@ export const GENERATION_DEFAULTS: ResolvedGenerationOptions = {
   multimodal: { image: false, audio: false },
 }
 
-/** Pick the first defined value (canonical-wins precedence is encoded by argument order at call sites). */
+/**
+ * Pick the first defined value (canonical-wins precedence is encoded by argument order at call sites).
+ *
+ * @param values - Candidate values in precedence order.
+ * @returns The first defined value, or undefined when none are defined.
+ */
 const firstDefined = <T>(...values: Array<T | undefined>): T | undefined => {
   for (const v of values) if (v !== undefined) return v
   return undefined
@@ -105,6 +110,17 @@ const firstDefined = <T>(...values: Array<T | undefined>): T | undefined => {
  * @param canonical - The canonical fields from the merged adapter options.
  * @param nativeFallbacks - Battery-native equivalents to fall back to when a canonical field is unset
  *   (e.g. transformers.js `maxNewTokens`, LiteRT `maxOutputTokens`). Each is consulted second.
+ * @param nativeFallbacks.maxTokens - Native output token limit.
+ * @param nativeFallbacks.sampler - Native sampling strategy.
+ * @param nativeFallbacks.temperature - Native sampling temperature.
+ * @param nativeFallbacks.topK - Native top-k cutoff.
+ * @param nativeFallbacks.topP - Native nucleus sampling cutoff.
+ * @param nativeFallbacks.seed - Native random seed.
+ * @param nativeFallbacks.enableThinking - Native reasoning toggle.
+ * @param nativeFallbacks.multimodal - Native modality settings.
+ * @param nativeFallbacks.multimodal.image - Whether image input is enabled.
+ * @param nativeFallbacks.multimodal.audio - Whether audio input is enabled.
+ * @returns Canonical generation options resolved with native fallbacks and defaults.
  */
 export const resolveGenerationOptions = (
   canonical: ChatGenerationOptions,

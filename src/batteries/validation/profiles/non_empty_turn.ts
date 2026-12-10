@@ -17,6 +17,8 @@
 import type { OrderingProfile } from '../types'
 
 /**
+ * Creates a profile requiring actionable content in the selected turns.
+ * @returns The configured non-empty-turn profile.
  * @param onlyTerminal - Check only the final turn (Gemini) rather than every one (Mistral).
  * @param role - Which role's turns are constrained.
  */

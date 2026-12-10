@@ -106,7 +106,12 @@ const estimateTokensOf = async (
 const computeChecksum = (tool: string, args: Record<string, unknown>): string =>
   sha256(`${tool}:${canonicalStringify(args)}`)
 
-/** Merge the three option layers, later winning. */
+/**
+ * Merge the three option layers, later winning.
+ *
+ * @param layers - Option layers in increasing precedence order.
+ * @returns The merged options with undefined values omitted.
+ */
 const mergeOptions = (
   ...layers: Array<Partial<GeminiGenerateContentAdapterOptions> | undefined>
 ): Partial<GeminiGenerateContentAdapterOptions> => {
@@ -118,7 +123,12 @@ const mergeOptions = (
   return out as Partial<GeminiGenerateContentAdapterOptions>
 }
 
-/** Fill every injectable helper, preferring the caller's override. */
+/**
+ * Fill every injectable helper, preferring the caller's override.
+ *
+ * @param overrides - Caller-provided helper implementations.
+ * @returns The complete set of resolved helpers.
+ */
 const resolveHelpers = (
   overrides: Partial<GeminiGenerateContentHelpers> | undefined
 ): GeminiGenerateContentHelpers => {
@@ -181,14 +191,21 @@ export class GeminiGenerateContentAdapter {
   readonly #baseline: GeminiGenerateContentAdapterOptions
 
   /**
-   * @param options - Constructor-baseline options, re-validated每 iteration after overrides merge.
+   * Creates an adapter with validated baseline options.
+   *
+   * @param options - Constructor-baseline options, re-validated every iteration after overrides merge.
    * @throws {@link E_INVALID_GEMINI_GENERATE_CONTENT_OPTIONS} when `options` is invalid.
    */
   constructor(options: unknown) {
     this.#baseline = validateOptions(options)
   }
 
-  /** Narrowing guard for cross-realm instances. */
+  /**
+   * Narrowing guard for cross-realm instances.
+   *
+   * @param value - Value to test for adapter identity.
+   * @returns Whether the value is a Gemini adapter.
+   */
   public static isGeminiGenerateContentAdapter(
     value: unknown
   ): value is GeminiGenerateContentAdapter {
@@ -199,6 +216,7 @@ export class GeminiGenerateContentAdapter {
    * Build a {@link DispatchExecutorFn} bound to the baseline plus optional executor-scope overrides.
    *
    * @param overrides - Higher precedence than the baseline, lower than `ctx.stash`.
+   * @returns An executor bound to the resolved options.
    */
   executor(overrides?: Partial<GeminiGenerateContentAdapterOptions>): DispatchExecutorFn {
     const baseline = this.#baseline

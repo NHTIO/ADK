@@ -319,9 +319,15 @@ const defaultIsEphemeralMessage: IsEphemeralMessageFn = (m) => m.id.startsWith('
 const defaultIsSummaryMessage: IsSummaryMessageFn = (m) => m.id === '__compact-summary'
 /** The generic default {@link ShedRankFn}: every tool ranks equally (a single tier), so the
  *  last-resort tool shed (step 9) proceeds in whatever order it is handed — no domain knowledge
- *  assumed. See the `shedRank` option on {@link SubtractToFitOptions}. */
+ *  assumed. See the `shedRank` option on {@link SubtractToFitOptions}.
+ * @returns Equal rank for every tool. */
 const defaultShedRank: ShedRankFn = () => 0
 
+/**
+ * Convert string or explicitly renderable content into text for token estimation.
+ * @param v - Content value whose textual representation should be measured.
+ * @returns Plain string used as tokenizer input.
+ */
 const renderContent = (v: ContentLike | string): string => {
   if (typeof v === 'string') return v
   // Reject the specific failure mode where an opaque object is coerced through the default
@@ -343,12 +349,9 @@ const renderContent = (v: ContentLike | string): string => {
  * room held back for the model's own output. The same call works for a 4K model and a 1M model.
  *
  * @param contextWindow - The active model's context window (input + output share it).
- * @param outputReserve - The EXACT number of tokens to hold back for output — pass the generation
- *   `maxTokens` the model is configured with. When omitted, falls back to `reserveFraction` of the
- *   window (a guess, for callers that don't know the cap). Clamped so the reserve never exceeds the
- *   window.
- * @param reserveFraction - The fallback fraction used when `outputReserve` is omitted. Default:
- *   {@link DEFAULT_RESERVE_FRACTION}.
+ * @param outputReserve - The exact number of tokens held back for output, usually the configured generation cap.
+ * @param reserveFraction - Fallback share of the window reserved when no exact output cap is supplied.
+ * @returns Non-negative number of tokens available for model input.
  */
 export const resolveBudget = (
   contextWindow: number,
@@ -421,6 +424,7 @@ export const stripPriorTurnThoughts = (
  * @param options - See {@link SubtractToFitOptions}.
  * @throws {@link @nhtio/adk/batteries/context/exceptions!E_CONTEXT_RESOLVER_MISSING} When
  *   `options.estimateTokens` is not a function.
+ * @returns Budget measurements, shed buckets, and whether the dispatch fits.
  */
 export const subtractToFit = (
   ws: WorkingSet,

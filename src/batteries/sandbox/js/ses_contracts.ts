@@ -85,6 +85,10 @@ export interface GuestRuntimeLike {
    *
    * @param o - Fully resolved runtime inputs and the names/shapes of injected capabilities;
    * functions themselves do not cross the boundary.
+   * @param o.modules - Allowed module specifiers.
+   * @param o.globals - Names and kinds of guest capability stubs.
+   * @param o.limits - Resolved guest resource limits.
+   * @param o.signal - Optional lifecycle cancellation signal.
    * @returns A guest handle whose evaluation can be timed out and whose process can be killed.
    */
   spawn(o: {

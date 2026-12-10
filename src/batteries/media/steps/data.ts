@@ -28,7 +28,12 @@ const decoder = new TextDecoder()
 /** MIME types the text-shaped verbs operate on. */
 const TEXTUAL = isTextual
 
-/** `append` — append text to text-family media. */
+/**
+ * `append` — append text to text-family media.
+ *
+ * @param ctx - Text payload and append options.
+ * @returns The media payload with text appended.
+ */
 export const appendStep: StepImpl = async (ctx) => {
   const verb = 'append'
   const mime = ctx.payload.mimeType.toLowerCase().split(';')[0].trim()
@@ -85,7 +90,13 @@ const serializeDoc = async (doc: Doc, payload: StepPayload): Promise<StepPayload
 /** Path segments that resolve through the prototype chain rather than an own property. */
 const UNSAFE_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 
-/** Parse a dot/bracket path (`a.b[2].c`) into segments. */
+/**
+ * Parse a dot/bracket path (`a.b[2].c`) into segments.
+ *
+ * @param verb - Operation name used in failures.
+ * @param raw - Path expression to parse.
+ * @returns Safe string keys and numeric indices in traversal order.
+ */
 const parsePath = (verb: string, raw: string): Array<string | number> => {
   if (typeof raw !== 'string' || raw.trim() === '') fail(verb, 'path must be a non-empty string')
   const segments: Array<string | number> = []
@@ -104,7 +115,12 @@ const parsePath = (verb: string, raw: string): Array<string | number> => {
   return segments
 }
 
-/** Reject `__proto__`/`prototype`/`constructor` anywhere in a merge fragment's key tree. */
+/**
+ * Reject `__proto__`/`prototype`/`constructor` anywhere in a merge fragment's key tree.
+ *
+ * @param verb - Operation name used in failures.
+ * @param value - Fragment or nested value to inspect.
+ */
 const assertSafeObjectKeys = (verb: string, value: unknown): void => {
   if (value === null || typeof value !== 'object') return
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
@@ -113,7 +129,15 @@ const assertSafeObjectKeys = (verb: string, value: unknown): void => {
   }
 }
 
-/** Walk to the parent of the path target, creating containers when `create` is set. */
+/**
+ * Walk to the parent of the path target, creating containers when `create` is set.
+ *
+ * @param verb - Operation name used in failures.
+ * @param root - Document root to traverse.
+ * @param segments - Parsed path to the target.
+ * @param create - Whether missing intermediate containers may be created.
+ * @returns The target's parent container and final key.
+ */
 const walkToParent = (
   verb: string,
   root: unknown,
@@ -145,7 +169,12 @@ const walkToParent = (
   return { parent: node as Record<string, unknown> | unknown[], key: segments[segments.length - 1] }
 }
 
-/** `data.set` — set a value at a JSON/YAML path, creating intermediate containers. */
+/**
+ * `data.set` — set a value at a JSON/YAML path, creating intermediate containers.
+ *
+ * @param ctx - Structured media and path/value arguments.
+ * @returns The serialized document with the value set.
+ */
 export const dataSetStep: StepImpl = async (ctx) => {
   const verb = 'data set'
   const path = argOf<string>(ctx.step, 'path') as string
@@ -169,7 +198,13 @@ export const dataSetStep: StepImpl = async (ctx) => {
   return { kind: 'media', payload: await serializeDoc(doc, ctx.payload) }
 }
 
-/** Deep merge `fragment` into `target` (objects merge recursively; everything else replaces). */
+/**
+ * Deep merge `fragment` into `target` (objects merge recursively; everything else replaces).
+ *
+ * @param target - Existing value to merge into.
+ * @param fragment - New value or object fragment to apply.
+ * @returns The recursively merged value.
+ */
 const deepMerge = (target: unknown, fragment: unknown): unknown => {
   if (
     target === null ||
@@ -188,7 +223,12 @@ const deepMerge = (target: unknown, fragment: unknown): unknown => {
   return out
 }
 
-/** `data.merge` — merge a JSON fragment into the document (deep by default). */
+/**
+ * `data.merge` — merge a JSON fragment into the document (deep by default).
+ *
+ * @param ctx - Structured media and merge fragment arguments.
+ * @returns The serialized document with the fragment merged.
+ */
 export const dataMergeStep: StepImpl = async (ctx) => {
   const verb = 'data merge'
   const rawFragment = argOf<string>(ctx.step, 'fragment') as string
@@ -215,7 +255,12 @@ export const dataMergeStep: StepImpl = async (ctx) => {
   return { kind: 'media', payload: await serializeDoc(doc, ctx.payload) }
 }
 
-/** `data.delete` — remove a key/index at a JSON/YAML path. */
+/**
+ * `data.delete` — remove a key/index at a JSON/YAML path.
+ *
+ * @param ctx - Structured media and path to delete.
+ * @returns the serialized document with the target removed.
+ */
 export const dataDeleteStep: StepImpl = async (ctx) => {
   const verb = 'data delete'
   const path = argOf<string>(ctx.step, 'path') as string

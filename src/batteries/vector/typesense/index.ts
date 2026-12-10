@@ -54,6 +54,9 @@ const getTypesense = async () => {
   }
 }
 
+/**
+ * Vector store backed by Typesense collections, with native vector search and local metadata filtering.
+ */
 export class TypesenseVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -72,7 +75,10 @@ export class TypesenseVectorStore extends BaseVectorStore {
     return this.options as TypesenseVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

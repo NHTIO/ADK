@@ -98,6 +98,10 @@ export {
  * Convert ADK tools to the native Ollama `tools[]` wire. Native `/api/chat` uses the identical
  * `{ type: 'function', function: { name, description, parameters } }` shape as Chat Completions, so
  * this is an alias of the shared renderer.
+ *
+ * @param tools - Tools to expose to the model.
+ * @param deps - Schema conversion dependency for tool inputs.
+ * @returns Native Ollama tool definitions.
  */
 export const ollamaToolsFromTools = (
   tools: ReadonlyArray<Tool | ArtifactTool>,
@@ -187,6 +191,9 @@ const renderSyntheticMediaDescription = (media: Media, byteLen: number | undefin
  * `renderMediaIdMarker`): structural reference text authored by the harness from the
  * harness-controlled `Media.id`, rendered alongside each media so the model can reference it
  * by id in tool calls. Carries no authority; renders outside the untrusted envelope.
+ *
+ * @param media - Media whose identity and filename are shown.
+ * @returns The sanitized media marker.
  */
 const renderMediaIdMarker = (media: Media): string =>
   `[media id: ${media.id} | ${sanitizeFilenameForDescription(media.filename)}]`
@@ -268,6 +275,13 @@ const renderMediaForOllama = async (input: {
  * Renders a single timeline {@link @nhtio/adk!Message} into a native Ollama message — flattening any
  * media into the base64 `images[]` array, surfacing reasoning as `thinking`, and wrapping textual
  * bodies in the appropriate trust envelope.
+ *
+ * @param input - Timeline message and rendering options.
+ * @param input.message - Message and attachments to render.
+ * @param input.selfIdentity - Identity used to distinguish peer output.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported attachments.
+ * @param input.warn - Optional warning callback.
+ * @returns The rendered native Ollama message.
  */
 export const renderOllamaTimelineMessage = async (input: {
   message: Message
@@ -398,6 +412,16 @@ const renderArtifactHandleBody = (
  * are routed through the internal media renderer: images cannot ride on a tool-role message's
  * `content`, so an image result is replaced with a short text marker (the image bytes are not
  * re-sent on a tool message); non-image media use the same fallback-text path as elsewhere.
+ *
+ * @param input - Tool call result and rendering dependencies.
+ * @param input.toolCall - Call whose identity binds the result envelope.
+ * @param input.results - Result content, media, or artifacts to render.
+ * @param input.tool - Resolved tool whose trust flag selects the envelope.
+ * @param input.renderUntrustedContent - Renderer for untrusted results.
+ * @param input.renderTrustedContent - Renderer for trusted results.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported media.
+ * @param input.warn - Optional warning callback.
+ * @returns The framed tool result as text.
  */
 export const renderOllamaToolCallResult = async (input: {
   toolCall: ToolCall
@@ -533,6 +557,39 @@ type TimelineItem =
  * Assembles the complete native Ollama message history for a dispatch — system prompt and content
  * buckets, the interleaved timeline of messages/thoughts/tool calls, and the collected opaque
  * reasoning payloads — by delegating to the injected sub-renderers.
+ *
+ * @param input - Dispatch buckets, options, and rendering dependencies.
+ * @param input.systemPrompt - Base system prompt.
+ * @param input.standingInstructions - Developer instruction bucket.
+ * @param input.memories - Memory bucket.
+ * @param input.retrievables - Retrieved record bucket.
+ * @param input.messages - Conversation messages in the timeline.
+ * @param input.thoughts - Candidate reasoning entries.
+ * @param input.toolCalls - Tool calls in the timeline.
+ * @param input.tools - Registry of available tools.
+ * @param input.renderedToolCallResults - Pre-rendered results keyed by tool call.
+ * @param input.bucketOrder - Ordering of system and timeline buckets.
+ * @param input.selfIdentity - Identity used to distinguish peer output.
+ * @param input.thoughtSurfacing - Policy for selecting thoughts.
+ * @param input.replayCompatibility - Supported opaque reasoning tags.
+ * @param input.unsupportedMediaPolicy - Fallback policy for media.
+ * @param input.renderOllamaToolCallResult - Tool result renderer.
+ * @param input.renderChatCompletionsSystemPrompt - System prompt assembler.
+ * @param input.renderStandingInstructions - Developer instruction renderer.
+ * @param input.renderMemories - Memory renderer.
+ * @param input.renderRetrievables - Retrieved-record orchestrator.
+ * @param input.renderRetrievableSafetyDirective - Data-only directive renderer.
+ * @param input.renderFirstPartyRetrievables - First-party record renderer.
+ * @param input.renderThirdPartyPublicRetrievables - Public third-party record renderer.
+ * @param input.renderThirdPartyPrivateRetrievables - Private third-party record renderer.
+ * @param input.renderRetrievableHandleBody - Optional retrieved artifact handle renderer.
+ * @param input.renderOllamaTimelineMessage - Timeline message renderer.
+ * @param input.renderThought - Thought envelope renderer.
+ * @param input.filterThoughts - Thought selection helper.
+ * @param input.renderUntrustedContent - Untrusted content envelope renderer.
+ * @param input.renderTrustedContent - Trusted content envelope renderer.
+ * @param input.warn - Optional warning callback.
+ * @returns Ollama history messages and collected opaque reasoning payloads.
  */
 export const buildOllamaHistory = async (input: {
   systemPrompt: Tokenizable

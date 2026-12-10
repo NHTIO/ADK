@@ -56,6 +56,9 @@ const indexFor = (collection: string): string => 'vecidx_' + sanitize(collection
 const similarityFn = (metric: DistanceMetric): string =>
   metric === 'euclidean' ? 'euclidean' : 'cosine'
 
+/**
+ * Vector store backed by Neo4j nodes and native vector indexes, with one label per collection.
+ */
 export class Neo4jVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -75,7 +78,10 @@ export class Neo4jVectorStore extends BaseVectorStore {
     return this.options as Neo4jVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

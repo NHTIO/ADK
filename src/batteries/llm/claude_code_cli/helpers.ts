@@ -170,6 +170,16 @@ const renderMediaIdMarker = (media: Media): string =>
  * (including image) routes through `unsupportedMediaPolicy`, since a `-p` prompt string and an
  * MCP tool-result's text content block both lack a native image side-channel, unlike Ollama's
  * `images[]` or Anthropic's native `image` content block.
+ *
+ * @param input - Media and text fallback rendering dependencies.
+ * @param input.media - Media to render.
+ * @param input.toolName - Optional producing tool name for the envelope.
+ * @param input.nonce - Identifier binding the fallback envelope.
+ * @param input.unsupportedMediaPolicy - Fallback policy for media.
+ * @param input.renderTrustedContent - Trusted fallback envelope renderer.
+ * @param input.renderUntrustedContent - Untrusted fallback envelope renderer.
+ * @param input.warn - Optional warning callback.
+ * @returns Framed fallback text describing the media.
  */
 const renderMediaAsText = async (input: {
   media: Media
@@ -241,6 +251,13 @@ const renderMediaAsText = async (input: {
  * string — structurally identical to `renderOllamaTimelineMessage`'s trust-envelope/identity
  * logic, except every attachment routes through `unsupportedMediaPolicy` and is appended as text
  * (the "v1 prompt is text-only" limitation).
+ *
+ * @param input - Timeline message and rendering options.
+ * @param input.message - Message and attachments to render.
+ * @param input.selfIdentity - Identity used to distinguish peer output.
+ * @param input.unsupportedMediaPolicy - Fallback policy for attachments.
+ * @param input.warn - Optional warning callback.
+ * @returns The framed message text and attachment descriptions.
  */
 export const renderClaudeCodeCliTimelineMessage = async (input: {
   message: Message
@@ -325,6 +342,16 @@ const renderArtifactHandleBodyLegacy = (
  * direction (how a past tool call reads back into a subsequent dispatch's rendered prompt) —
  * always a string, since the `-p` prompt has no structured-content channel. Media results are
  * routed through the same text-only media renderer used by the timeline path.
+ *
+ * @param input - Tool call result and rendering dependencies.
+ * @param input.toolCall - Call whose identity binds the result envelope.
+ * @param input.results - Result content, media, or artifacts to render.
+ * @param input.tool - Resolved tool whose trust flag selects the envelope.
+ * @param input.renderUntrustedContent - Renderer for untrusted results.
+ * @param input.renderTrustedContent - Renderer for trusted results.
+ * @param input.unsupportedMediaPolicy - Fallback policy for media results.
+ * @param input.warn - Optional warning callback.
+ * @returns The framed tool result as text.
  */
 export const renderClaudeCodeCliToolCallResult = async (input: {
   toolCall: ToolCall
@@ -443,6 +470,40 @@ type TimelineItem =
  * timestamp-sorted timeline of messages/thoughts/tool-calls, then any trailing buckets after
  * `'timeline'` in `bucketOrder`), with the target shape collapsed from a message array to a
  * single string, since this wire has one `-p` positional argument.
+ *
+ * @param input - Dispatch buckets, options, and rendering dependencies.
+ * @param input.systemPrompt - Base system prompt.
+ * @param input.standingInstructions - Developer instruction bucket.
+ * @param input.memories - Memory bucket.
+ * @param input.retrievables - Retrieved record bucket.
+ * @param input.messages - Conversation messages in the timeline.
+ * @param input.thoughts - Candidate reasoning entries.
+ * @param input.toolCalls - Tool calls in the timeline.
+ * @param input.tools - Registry of available tools.
+ * @param input.renderedToolCallResults - Pre-rendered results keyed by tool call.
+ * @param input.bucketOrder - Ordering of system and timeline buckets.
+ * @param input.selfIdentity - Identity used to distinguish peer output.
+ * @param input.thoughtSurfacing - Policy for selecting thoughts.
+ * @param input.replayCompatibility - Supported opaque reasoning tags.
+ * @param input.unsupportedMediaPolicy - Fallback policy for media.
+ * @param input.renderCtx - Context for dynamic prompt rendering.
+ * @param input.renderChatCompletionsSystemPrompt - System prompt assembler.
+ * @param input.renderStandingInstructions - Developer instruction renderer.
+ * @param input.renderMemories - Memory renderer.
+ * @param input.renderRetrievables - Retrieved-record orchestrator.
+ * @param input.renderRetrievableSafetyDirective - Data-only directive renderer.
+ * @param input.renderFirstPartyRetrievables - First-party record renderer.
+ * @param input.renderThirdPartyPublicRetrievables - Public third-party record renderer.
+ * @param input.renderThirdPartyPrivateRetrievables - Private third-party record renderer.
+ * @param input.renderRetrievableHandleBody - Optional retrieved artifact handle renderer.
+ * @param input.renderClaudeCodeCliTimelineMessage - Timeline message renderer.
+ * @param input.renderClaudeCodeCliToolCallResult - Tool result renderer.
+ * @param input.renderThought - Thought envelope renderer.
+ * @param input.filterThoughts - Thought selection helper.
+ * @param input.renderUntrustedContent - Untrusted content envelope renderer.
+ * @param input.renderTrustedContent - Trusted content envelope renderer.
+ * @param input.warn - Optional warning callback.
+ * @returns The complete CLI prompt string.
  */
 export const buildClaudeCodeCliPrompt = async (input: {
   systemPrompt: Tokenizable

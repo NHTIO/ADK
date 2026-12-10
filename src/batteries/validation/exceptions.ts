@@ -51,7 +51,15 @@ export const E_ORDERING_REPAIR_FAILED = createException<[string]>(
   false
 )
 
-/** Constructs a structured repair failure without losing the underlying store error. */
+/**
+ * Constructs a structured repair failure without losing the underlying store error.
+ *
+ * @param message - Description of the failed repair.
+ * @param cause - Underlying persistence or context error.
+ * @param groupIds - Original identifiers in the collision group.
+ * @param deletedIds - Identifiers already deleted during repair.
+ * @returns The enriched repair exception.
+ */
 export const createOrderingRepairError = (
   message: string,
   cause: unknown,

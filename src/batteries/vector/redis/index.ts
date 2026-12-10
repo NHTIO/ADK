@@ -81,6 +81,8 @@ const escapeTag = (value: string): string =>
  * Compile the neutral filter tree to a RediSearch query fragment. TAG fields hold string /
  * boolean metadata; NUMERIC fields hold numbers. Returns a fragment to AND with the KNN
  * clause (or to use alone for a filter-scan). Throws on operators RediSearch can't express.
+ * @param filter - Filter condition applied to the query.
+ * @returns The RediSearch query fragment, or a wildcard without a filter.
  */
 export const translateRedisFilter = (filter?: VectorFilter): string => {
   if (!filter) return '*'
@@ -152,6 +154,9 @@ export const translateRedisFilter = (filter?: VectorFilter): string => {
   return '*'
 }
 
+/**
+ * Redis and Valkey vector store using hashes for records and RediSearch for KNN queries.
+ */
 export class RedisVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -170,7 +175,10 @@ export class RedisVectorStore extends BaseVectorStore {
     return this.options as RedisVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

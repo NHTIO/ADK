@@ -75,25 +75,34 @@ export class TesseractJsOcrAdapter {
   /**
    * Whether this battery is available. tesseract.js is environment-neutral (Node + browser), so
    * this is `true` whenever the runtime can import the peer.
+   * @returns Always true; peer loading is deferred until an operation needs a worker.
    */
   public static isAvailable(): boolean {
     return true
   }
 
   /**
-   * @param options - Constructor options. Validated eagerly.
+   * Construct an OCR adapter and validate its worker configuration.
+   * @param options - Languages, worker settings, and injectable runtime hooks.
+   * @returns A reusable adapter with lazy worker initialization.
    * @throws {@link @nhtio/adk/batteries!E_INVALID_TESSERACT_JS_OCR_OPTIONS} when invalid.
    */
   constructor(options: unknown) {
     this.#options = validateOptions(options)
   }
 
-  /** Instance availability probe (honours an injected `isAvailable`). */
+  /**
+   * Instance availability probe, honoring an injected availability check.
+   * @returns Whether this adapter is available for OCR work.
+   */
   isAvailable(): boolean {
     return (this.#options.isAvailable ?? TesseractJsOcrAdapter.isAvailable)()
   }
 
-  /** Eagerly loads (and caches) the worker so the first `recognize` call is fast. Idempotent. */
+  /**
+   * Eagerly load and cache the worker so the first `recognize` call is fast.
+   * @returns Promise resolved when the worker is ready.
+   */
   async preload(): Promise<void> {
     await this.#resolveWorker()
   }
@@ -230,7 +239,12 @@ export class TesseractJsOcrAdapter {
   }
 }
 
-/** Order-insensitive equality of two language lists. */
+/**
+ * Order-insensitive equality of two language lists.
+ * @param a - First configured language list.
+ * @param b - Second requested language list.
+ * @returns Whether both lists contain the same languages regardless of order.
+ */
 const sameLanguages = (a: readonly string[], b: readonly string[]): boolean => {
   if (a.length !== b.length) return false
   const sortedA = [...a].sort()

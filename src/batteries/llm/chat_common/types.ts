@@ -466,6 +466,10 @@ export type ToolCallIdFilterFn = (id: string, ctx: DispatchContext) => string
  * sequential loop, so each call sees every prior call — including same-response siblings. A correctly
  * numbered parallel batch (`call_0`..`call_3`) passes through because those ids are already DISTINCT,
  * not because the siblings are unstored. A genuine same-response duplicate is de-collided, as intended.
+ *
+ * @param id - Provider-supplied tool-call identifier.
+ * @param ctx - Dispatch context containing previously adopted calls.
+ * @returns The original identifier or a fresh one if it collides.
  */
 export const deCollideToolCallIds: ToolCallIdFilterFn = (id, ctx) =>
   [...ctx.turnToolCalls].some((tc) => tc.id === id) ? uuidv6() : id

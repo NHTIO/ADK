@@ -16,6 +16,8 @@
 import type { OrderingProfile } from '../types'
 
 /**
+ * Creates a profile enforcing tool-call identifier constraints.
+ * @returns The configured identifier-format profile.
  * @param maxLength - Identifier cap. 64 matches both Codex and Converse.
  * @param allowedPattern - Character class, anchored by the evaluator.
  */

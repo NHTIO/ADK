@@ -11,7 +11,7 @@ import type { SpooledArtifact } from '../classes/spooled_artifact'
  * the {@link @nhtio/adk!SpooledArtifact} class (which would close the `tool.ts` ↔ `spooled_artifact.ts` ↔
  * `artifact_tool.ts` module cycle at load time and TDZ-crash `ArtifactTool extends Tool`).
  *
- * @typeParam A - The {@link @nhtio/adk!SpooledArtifact} subtype the constructor produces.
+ * @template A - The {@link @nhtio/adk!SpooledArtifact} subtype the constructor produces.
  */
 export type SpooledArtifactConstructorLike<A extends SpooledArtifact = SpooledArtifact> = new (
   ...args: any[]
@@ -77,6 +77,8 @@ export const implementsSpooledArtifactConstructor = (
  * The resolver is invoked during validation, then its result is checked with the canonical
  * cross-realm-safe constructor guard. Keeping this fragment here makes `Tool` and `Retrievable`
  * share exactly the same validation behaviour.
+ *
+ * @returns A validator fragment that checks the resolved constructor.
  */
 export const artifactConstructorResolverSchema = () =>
   // eslint-disable-next-line adk/require-validator-any-required -- disposition is set by the caller's .optional()/.required() appended to this returned schema

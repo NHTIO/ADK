@@ -65,6 +65,8 @@ export const vectorStoreConstructorSchema = validator
 /**
  * Returns `true` if `value` is a constructor whose prototype carries every canonical
  * {@link BaseVectorStore} instance method. Duck-typed; does not use `instanceof`.
+ * @param value - Candidate constructor to check against the store contract.
+ * @returns Whether the value exposes the required store methods.
  */
 export const implementsVectorStoreConstructor = (
   value: unknown

@@ -150,6 +150,10 @@ export interface ExecaExecutorOptions {
  * `ESRCH`, which is fine — nothing is left to kill, so the per-process fallback still runs and
  * fails equally quietly. Absent `pid` (spawn failure, or a BYO `ExecaLike` that does not expose
  * one) falls back to execa's own `kill`, which is still correct for the direct child.
+ *
+ * @param pid - Process-group leader identifier, if available.
+ * @param signal - Signal to deliver to the group.
+ * @param fallback - Direct-child termination used when group signalling fails.
  */
 const killGroup = (pid: number | undefined, signal: string, fallback: () => void): void => {
   if (pid !== undefined) {
@@ -172,6 +176,9 @@ const killGroup = (pid: number | undefined, signal: string, fallback: () => void
  *
  * Signal `0` performs the permission/existence probe without delivering anything. The deadline
  * probe guards an in-flight SIGKILL escalation against an already-gone target.
+ *
+ * @param pid - Process-group leader identifier.
+ * @returns Whether the group can still be probed.
  */
 const groupAlive = (pid: number): boolean => {
   try {
@@ -189,6 +196,9 @@ const groupAlive = (pid: number): boolean => {
  * @remarks
  * Signal `0` with a POSITIVE pid probes that one process, which is exactly the target the
  * non-detached path signals; a negative pid would probe a group the child does not lead.
+ *
+ * @param pid - Direct child process identifier.
+ * @returns Whether the child can still be probed.
  */
 const childAlive = (pid: number): boolean => {
   try {
@@ -210,6 +220,8 @@ const childAlive = (pid: number): boolean => {
  * backwards wall-clock step (or a timer firing a fraction of a millisecond before the wall-clock
  * deadline it was scheduled for) makes a wall comparison say "not due" at a moment when nothing
  * will ever re-check it.
+ *
+ * @returns The current monotonic time in milliseconds.
  */
 const monotonicNow = (): number => performance.now()
 
@@ -257,6 +269,12 @@ const unrefTimer = (timer: { unref?: () => void } | undefined): void => {
  * @remarks
  * The probe and kill are injected so the machine serves both termination stories: the process
  * group and the direct child. All modes share one deadline and terminal-state latch.
+ *
+ * @param config - Target probes, termination callback, and escalation delay.
+ * @param config.alive - Checks whether the target still exists.
+ * @param config.kill - Sends the final kill signal to the target.
+ * @param config.delay - Milliseconds after arming before escalation.
+ * @returns The escalation controller for this invocation.
  */
 const createEscalation = (config: {
   /** Probe the escalation target: the process group, or the direct child in direct-child mode. */
@@ -301,6 +319,8 @@ const createEscalation = (config: {
    * A timer can fire before the monotonic deadline (for example, due to sub-millisecond rounding).
    * In that case, re-arm it for the remaining time; otherwise, cancel if the target is gone or
    * send the one `SIGKILL`.
+   *
+   * @returns Nothing; the check updates the escalation state and timers.
    */
   const check = (): void => {
     if (state !== 'armed') return

@@ -8,7 +8,11 @@ import { resolveGuestLimits, resolveHostcallQuotas } from './validation'
 import { E_SANDBOX_FAILED, E_SANDBOX_GATE_REQUIRED } from '../exceptions'
 import type { EvaluateJavascriptConfig } from './ses_contracts'
 
-/** Assemble the SES JavaScript evaluation tool. */
+/**
+ * Assemble the SES JavaScript evaluation tool.
+ * @param config - Approval gate, guest capabilities and runtime settings.
+ * @returns The configured JavaScript evaluation tool.
+ */
 export const createEvaluateJavascriptTool = (config: EvaluateJavascriptConfig): Tool => {
   if (!config.gate) throw new E_SANDBOX_GATE_REQUIRED(['evaluate_javascript requires a gate'])
   const limits = resolveGuestLimits(config.limits)

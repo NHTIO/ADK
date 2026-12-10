@@ -123,7 +123,12 @@ const UNSUPPORTED_SCHEMA_KEYS = new Set([
   'format',
 ])
 
-/** Recursively strip schema keywords Converse rejects. */
+/**
+ * Recursively strip schema keywords Converse rejects.
+ *
+ * @param schema - Schema to adapt for Converse.
+ * @returns The schema with unsupported keywords removed.
+ */
 export const sanitizeConverseSchema = (schema: unknown): JsonSchema => {
   if (Array.isArray(schema)) return schema.map((s) => sanitizeConverseSchema(s)) as never
   if (schema === null || typeof schema !== 'object') return schema as never
@@ -144,6 +149,9 @@ export const defaultSanitizeConverseSchema = sanitizeConverseSchema
  * @remarks
  * ADK ids are UUIDv6, which is already in-charset, but a caller-supplied id may not be — and the
  * rejection names neither the field nor the offending character.
+ *
+ * @param id - Original tool use identifier.
+ * @returns An identifier restricted to Converse's allowed characters and length.
  */
 export const sanitizeToolUseId = (id: string): string => {
   const cleaned = id.replace(/[^A-Za-z0-9_-]/g, '_')
@@ -153,7 +161,12 @@ export const sanitizeToolUseId = (id: string): string => {
 /** Default implementation; alias of {@link sanitizeToolUseId}. */
 export const defaultSanitizeToolUseId = sanitizeToolUseId
 
-/** ADK tools → native `toolConfig.tools`. */
+/**
+ * ADK tools → native `toolConfig.tools`.
+ *
+ * @param tools - Tools whose declarations are exposed to Converse.
+ * @returns Native tool specifications with sanitized schemas.
+ */
 export const toolsToConverseTools = (tools: Iterable<Tool | ArtifactTool>): ConverseToolSpec[] => {
   const out: ConverseToolSpec[] = []
   for (const tool of tools) {
@@ -183,7 +196,19 @@ export const toolsToConverseTools = (tools: Iterable<Tool | ArtifactTool>): Conv
 /** Default implementation; alias of {@link toolsToConverseTools}. */
 export const defaultToolsToConverseTools = toolsToConverseTools
 
-/** Render one tool result into `toolResult.content[]`. */
+/**
+ * Render one tool result into `toolResult.content[]`.
+ *
+ * @param input - Tool result and rendering dependencies.
+ * @param input.toolCall - Call whose identity binds the result envelope.
+ * @param input.results - Result content or artifact to render.
+ * @param input.tool - Resolved tool, when available.
+ * @param input.renderUntrustedContent - Renderer for untrusted result text.
+ * @param input.renderTrustedContent - Renderer supplied for trusted content.
+ * @param input.unsupportedMediaPolicy - Policy supplied for unsupported media.
+ * @param input.warn - Optional warning callback.
+ * @returns Converse content blocks containing the rendered result.
+ */
 export const renderConverseToolResult = async (input: {
   toolCall: ToolCall
   results: Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[]
@@ -212,7 +237,12 @@ export const renderConverseToolResult = async (input: {
 /** Default implementation; alias of {@link renderConverseToolResult}. */
 export const defaultRenderConverseToolResult = renderConverseToolResult
 
-/** Decode an ADK Media into a Converse image block. */
+/**
+ * Decode an ADK Media into a Converse image block.
+ *
+ * @param media - Media whose bytes and MIME subtype are sent to Converse.
+ * @returns An image block containing base64-encoded bytes.
+ */
 export const mediaToConverseImage = async (media: Media): Promise<ConverseImageBlock> => {
   const bytes = (await media.asBytes()) as Uint8Array
   let binary = ''
@@ -250,6 +280,10 @@ export const defaultMediaToConverseImage = mediaToConverseImage
  * - `'reject'` returns the list untouched so Converse's own error surfaces. Use this when
  *   AUDITING: a repair applied before dispatch is invisible in the response, which makes a
  *   gateway's fix indistinguishable from a vendor's tolerance.
+ *
+ * @param messages - Ordered messages to inspect for adjacent matching roles.
+ * @param policy - Strategy for handling adjacent matching roles.
+ * @returns Messages adjusted according to the selected policy.
  */
 export const enforceConverseAlternation = (
   messages: ConverseMessage[],
@@ -301,6 +335,9 @@ export const defaultEnforceConverseAlternation = enforceConverseAlternation
  *  - Alternation is applied last, under {@link ConverseRequestBuildInput.alternationPolicy}.
  *  - Timeline order is `createdAt`, matching the ordering guard's view, so what the guard validated
  *    is what gets dispatched.
+ *
+ * @param input - Turn state, configuration, and rendering helpers.
+ * @returns The assembled native Converse request.
  */
 export const buildConverseRequest = async (
   input: ConverseRequestBuildInput
@@ -356,6 +393,9 @@ export const buildConverseRequest = async (
    *
    * The one case that DOES belong in a single turn is a tool call and the prose introducing it,
    * which the toolCall branch below emits together for exactly that reason.
+   *
+   * @param role - Role of the new turn.
+   * @param blocks - Content blocks to append to that turn.
    */
   const push = (role: 'user' | 'assistant', blocks: ConverseContentBlock[]): void => {
     if (blocks.length === 0) return
@@ -465,6 +505,9 @@ export const defaultBuildConverseRequest = buildConverseRequest
  * @remarks
  * `reasoningContent` blocks are NOT concatenated into visible text — doing so leaks the model's
  * scratchpad into the answer.
+ *
+ * @param response - Converse response to inspect.
+ * @returns Extracted visible text, reasoning, tool uses, and stop reason.
  */
 export const extractConverseGeneration = (
   response: ConverseResponseLike | undefined

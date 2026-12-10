@@ -118,6 +118,9 @@ const failDispatch = (ctx: DispatchContext, error: unknown): void => {
 /**
  * Hydrates loaded skills onto the fresh turn registry.
  *
+ * @param manager - Manager supplying current skill state.
+ * @param options - Controls optional catalog refresh before projection.
+ * @param projectionStates - Weakly tracks projected objects by context.
  * @remarks
  * The registry exists before the turn input pipeline runs: `turn_runner.ts:309` constructs it,
  * `:311` constructs the `TurnContext`, and `:392` awaits the input pipeline. Projection here is
@@ -132,6 +135,7 @@ const failDispatch = (ctx: DispatchContext, error: unknown): void => {
  * skipped once `ctx.aborted` (the wrapper still calls `next()` but the body does not run), so
  * cleanup must never live only here; workspace disposal and other cleanup are reachable from
  * `manager.dispose()` as well.
+ * @returns Turn middleware that refreshes when requested and hydrates loaded skill projections.
  */
 const createTurnInputMiddleware = (
   manager: SkillManager,
@@ -155,7 +159,12 @@ const createTurnInputMiddleware = (
   }
 }
 
-/** Create the turn-input middleware that refreshes and projects loaded skills. */
+/**
+ * Create the turn-input middleware that refreshes and projects loaded skills.
+ * @param manager - Supplies loaded skills and projected tools/retrievables for the turn.
+ * @param options - Enables catalog refresh before projecting the manager's loaded skills.
+ * @returns Turn middleware that refreshes, projects, then continues or aborts on failure.
+ */
 export const skillsTurnInputMiddleware = (
   manager: SkillManager,
   options: SkillMiddlewareOptions = {}
@@ -166,6 +175,9 @@ export const skillsTurnInputMiddleware = (
  * Strips skill projections at the head of the turn-output pipeline, before any downstream output
  * middleware observes the context.
  *
+ * @param _manager - Manager associated with this middleware set.
+ * @param _options - Shared options retained for factory symmetry.
+ * @param projectionStates - Weakly tracks projected objects by context.
  * @remarks
  * The turn's answer is persisted at dispatch, before this pipeline runs; the strip removes the
  * projection **at the head of turn-output** — it runs before `next()`, so every downstream
@@ -186,6 +198,7 @@ export const skillsTurnInputMiddleware = (
  * context. In the normal path, `turnInput` records every turn-context injection before output
  * runs. Treating an unrecorded context as loaded state here would briefly inject a skill body and
  * tools into a context that the turn pipeline never hydrated, violating the strip boundary.
+ * @returns Turn middleware that removes this set's recorded projections before downstream stages.
  */
 const createTurnOutputMiddleware =
   (
@@ -204,7 +217,12 @@ const createTurnOutputMiddleware =
     await next()
   }
 
-/** Create the turn-output middleware that removes this set's skill projections. */
+/**
+ * Create the turn-output middleware that removes this set's skill projections.
+ * @param manager - Associates the middleware with the manager's projection state.
+ * @param options - Shared middleware configuration retained for factory symmetry.
+ * @returns Turn middleware that removes only tools and retrievables injected by this set.
+ */
 export const skillsTurnOutputMiddleware = (
   manager: SkillManager,
   options: SkillMiddlewareOptions = {}
@@ -214,6 +232,9 @@ export const skillsTurnOutputMiddleware = (
 /**
  * Repairs per-iteration skill integrity before the budget/thrift pass.
  *
+ * @param manager - Manager supplying current skill state.
+ * @param _options - Shared options retained for factory symmetry.
+ * @param projectionStates - Weakly tracks projected objects by context.
  * @remarks
  * `turn_runner.ts:425-426` hands `dispatchInputPipeline` to `DispatchRunner` as its
  * `turnInputPipeline`; the parameter names in this factory intentionally say dispatch to avoid
@@ -222,6 +243,7 @@ export const skillsTurnOutputMiddleware = (
  * `pruneEphemeral()` would remove readers for every artifact in the iteration, not just a skill.
  * A dispatch integrity failure nacks the iteration because `DispatchContext` has `nack()`; unlike
  * `TurnContext`, it also has `ack()`.
+ * @returns Dispatch middleware that reconciles skill projections before budgeting and execution.
  */
 const createDispatchInputMiddleware = (
   manager: SkillManager,
@@ -243,7 +265,12 @@ const createDispatchInputMiddleware = (
   }
 }
 
-/** Create the dispatch-input middleware that reconciles skill projections. */
+/**
+ * Create the dispatch-input middleware that reconciles skill projections.
+ * @param manager - Supplies current loaded skills and projected dispatch tools.
+ * @param options - Shared middleware configuration retained for factory symmetry.
+ * @returns Dispatch middleware that restores projection integrity before execution.
+ */
 export const skillsDispatchInputMiddleware = (
   manager: SkillManager,
   options: SkillMiddlewareOptions = {}
@@ -253,11 +280,15 @@ export const skillsDispatchInputMiddleware = (
 /**
  * Observes and reconciles skill state after execution, without committing anything.
  *
+ * @param manager - Manager supplying current skill state.
+ * @param _options - Shared options retained for factory symmetry.
+ * @param projectionStates - Weakly tracks projected objects by context.
  * @remarks
  * Settlement is immediate: load/unload handlers mutate manager state and the registry before
  * returning, so this middleware is not a commit point. It runs after the executor and before
  * result persistence. It does not call `pruneEphemeral()` and does not touch forged artifact
  * readers. An empty initialized set is a deliberate no-op.
+ * @returns Dispatch middleware that reconciles skill state after execution, then continues.
  */
 const createDispatchOutputMiddleware = (
   manager: SkillManager,
@@ -279,14 +310,24 @@ const createDispatchOutputMiddleware = (
   }
 }
 
-/** Create the dispatch-output middleware that observes and reconciles skill state. */
+/**
+ * Create the dispatch-output middleware that observes and reconciles skill state.
+ * @param manager - Supplies current loaded skills and projected dispatch tools.
+ * @param options - Shared middleware configuration retained for factory symmetry.
+ * @returns Dispatch middleware that reconciles projections after execution.
+ */
 export const skillsDispatchOutputMiddleware = (
   manager: SkillManager,
   options: SkillMiddlewareOptions = {}
 ): DispatchPipelineMiddlewareFn =>
   createDispatchOutputMiddleware(manager, options, projectionStatesFor(manager))
 
-/** Build the stable four-middleware skills integration surface. */
+/**
+ * Build the stable four-middleware skills integration surface.
+ * @param manager - Supplies skill state shared by all four pipeline stages.
+ * @param options - Controls whether turn input refreshes the skill catalog.
+ * @returns Turn-input/output and dispatch-input/output middleware sharing projection tracking.
+ */
 export const createSkillMiddlewareSet = (
   manager: SkillManager,
   options: SkillMiddlewareOptions = {}

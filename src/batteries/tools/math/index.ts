@@ -82,6 +82,8 @@ const EVALUATEX_SCOPE: Record<string, unknown> = {
  * (frac, sqrt, trig, Greek macros, delimiters, etc.) and feeds the result to evaluatex with
  * a pre-built scope providing constants and function aliases. This replaces the previous
  * hand-rolled regex → mathjs pipeline.
+ * @param latex - LaTeX expression to translate and evaluate.
+ * @returns Finite numeric result of evaluating the translated expression.
  */
 function evaluateLatex(latex: string): number {
   let expr = latex.trim()
@@ -185,6 +187,8 @@ function evaluateLatex(latex: string): number {
  * (compatible with mathjs syntax) rather than evaluating it. Used by the calculus handlers to
  * convert integrands, function bodies, and bound expressions before passing them to
  * `math.evaluate` for specific-point evaluation.
+ * @param latex - LaTeX expression to translate and evaluate.
+ * @returns Mathjs-compatible expression with common LaTeX constructs translated.
  */
 function translateLatex(latex: string): string {
   let expr = latex.trim()
@@ -253,7 +257,13 @@ function translateLatex(latex: string): string {
 /** A tagged error whose message is surfaced to the model verbatim (caught by {@link tryCalculus}). */
 class CalculusError extends Error {}
 
-/** Evaluate a mathjs expression at a single point, guarding against non-finite results. */
+/**
+ * Evaluate a mathjs expression at a single point, guarding against non-finite results.
+ * @param expr - Translated mathjs expression to evaluate.
+ * @param varName - Variable whose value is supplied for the evaluation.
+ * @param x - Point at which to evaluate the expression.
+ * @returns Finite numeric value of the expression at the requested point.
+ */
 function evalAt(expr: string, varName: string, x: number): number {
   const y = math.evaluate!(expr, { [varName]: x })
   if (typeof y !== 'number' || !Number.isFinite(y)) {
@@ -262,7 +272,14 @@ function evalAt(expr: string, varName: string, x: number): number {
   return y
 }
 
-/** Composite Simpson's rule over a finite interval. Throws {@link CalculusError} on a singularity. */
+/**
+ * Composite Simpson's rule over a finite interval. Throws {@link CalculusError} on a singularity.
+ * @param fn - Function to integrate over the interval.
+ * @param a - Inclusive lower bound of the interval.
+ * @param b - Inclusive upper bound of the interval.
+ * @param n - Number of subintervals used for quadrature.
+ * @returns Approximate integral over the interval, or throws for non-finite samples.
+ */
 function simpson(fn: (x: number) => number, a: number, b: number, n = 1000): number {
   if (n % 2 === 1) n++
   const h = (b - a) / n
@@ -275,7 +292,11 @@ function simpson(fn: (x: number) => number, a: number, b: number, n = 1000): num
   return result
 }
 
-/** Round numeric output to 12 significant digits, collapsing floating-point noise. */
+/**
+ * Round numeric output to 12 significant digits, collapsing floating-point noise.
+ * @param n - Numeric result to format for display.
+ * @returns Formatted decimal string with negligible floating-point noise removed.
+ */
 function formatNumeric(n: number): string {
   // Snap values that are zero-to-within-tolerance to exactly 0 (e.g. lim_{x->inf} 1/x ≈ 1e-8).
   if (Math.abs(n) < 1e-9) return '0'
@@ -286,6 +307,9 @@ function formatNumeric(n: number): string {
  * Reads a single `_`/`^` script starting at `i`, supporting braced (`_{0}`, `^{\pi}`), command
  * (`^\pi`), and bare-token (`_0`, `^1`) forms. Returns the mark, its raw-LaTeX value, and the next
  * index, or `null` when there is no script at `i`.
+ * @param s - Raw LaTeX source containing the script.
+ * @param i - Index at which to look for a subscript or superscript.
+ * @returns Parsed script marker, raw value, and next source index, or null when absent.
  */
 function readScript(s: string, i: number): { mark: '_' | '^'; val: string; next: number } | null {
   while (s[i] === ' ') i++
@@ -315,7 +339,11 @@ function readScript(s: string, i: number): { mark: '_' | '^'; val: string; next:
   return { mark, val: m[0], next: i + m[0].length }
 }
 
-/** Translate a raw-LaTeX bound/target fragment and evaluate it to a finite number. */
+/**
+ * Translate a raw-LaTeX bound/target fragment and evaluate it to a finite number.
+ * @param latex - LaTeX expression to translate and evaluate.
+ * @returns Finite numeric value of the translated bound or target.
+ */
 function evalBound(latex: string): number {
   const trimmed = latex.trim()
   if (/\\infty/.test(trimmed)) throw new CalculusError('INFINITE_BOUND')
@@ -327,7 +355,11 @@ function evalBound(latex: string): number {
   return value
 }
 
-/** Evaluate a definite integral `\int_{a}^{b} f \,dx` by Simpson quadrature. */
+/**
+ * Evaluate a definite integral `\int_{a}^{b} f \,dx` by Simpson quadrature.
+ * @param s - Raw LaTeX expression containing the calculus operator.
+ * @returns Model-facing conversion and numeric result for the definite integral.
+ */
 function evalIntegral(s: string): string {
   // Strip the operator (\int, optionally with \limits).
   const m = /\\int(?:\\limits)?/.exec(s)
@@ -367,7 +399,11 @@ function evalIntegral(s: string): string {
   return `Converted: ∫(${integrand}) d${variable} from ${formatNumeric(a)} to ${formatNumeric(b)}\nResult (numeric): ${formatNumeric(result)}`
 }
 
-/** Evaluate a derivative `\frac{d}{dx} f \big|_{x=a}` at a point via central finite difference. */
+/**
+ * Evaluate a derivative `\frac{d}{dx} f \big|_{x=a}` at a point via central finite difference.
+ * @param s - Raw LaTeX expression containing the calculus operator.
+ * @returns Model-facing conversion and numeric derivative at the specified point.
+ */
 function evalDerivative(s: string): string {
   // Operator + variable: \frac{d}{dx} … or bare d/dx ….
   let variable: string | undefined
@@ -412,7 +448,11 @@ function evalDerivative(s: string): string {
   return `Converted: d/d${variable}(${expr}) at ${variable}=${formatNumeric(point)}\nResult (numeric): ${formatNumeric(result)}`
 }
 
-/** Evaluate a limit `\lim_{x \to a} f(x)` by a two-sided numeric approach. */
+/**
+ * Evaluate a limit `\lim_{x \to a} f(x)` by a two-sided numeric approach.
+ * @param s - Raw LaTeX expression containing the calculus operator.
+ * @returns Model-facing conversion and numeric approximation of the requested limit.
+ */
 function evalLimit(s: string): string {
   const head = /\\lim\s*_\s*\{\s*([a-zA-Z])\s*\\to\s*([\s\S]+?)\s*\}/.exec(s)
   if (!head) throw new CalculusError('NOT_LIMIT')
@@ -471,7 +511,11 @@ function evalLimit(s: string): string {
   return `Converted: lim ${variable}→${targetLabel} of (${expr})\nResult (numeric): ${formatNumeric(result)}`
 }
 
-/** Human-readable, model-actionable message for each {@link CalculusError} tag. */
+/**
+ * Human-readable, model-actionable message for each {@link CalculusError} tag.
+ * @param tag - Calculus failure tag to convert into a user-facing explanation.
+ * @returns Explanation suitable for returning to the model.
+ */
 function calculusErrorMessage(tag: string): string {
   switch (tag) {
     case 'INDEFINITE':
@@ -503,6 +547,8 @@ function calculusErrorMessage(tag: string): string {
  * Detects a calculus construct in raw LaTeX and routes it to the matching numeric handler. Returns
  * the result/error string, or `null` when the input is not a calculus expression (so the caller
  * falls through to the scalar evaluation path unchanged).
+ * @param latex - LaTeX expression to translate and evaluate.
+ * @returns Calculated result or error text, or null when input is not a calculus expression.
  */
 function tryCalculus(latex: string): string | null {
   let s = latex.trim()

@@ -257,7 +257,7 @@ export type EmitToolExecutionEndFn = (event: ToolExecutionEndEvent) => void
  * Injected into {@link @nhtio/adk!TurnContext} as `waitFor`. The runner closure supplies `turnId` and
  * `abortSignal` automatically — callers only provide the gate-specific fields.
  *
- * @typeParam T - The expected type of the resolution value.
+ * @template T - The expected type of the resolution value.
  */
 export type OpenGateFn = <T>(raw: Omit<RawTurnGate, 'turnId' | 'abortSignal'>) => Promise<T>
 
@@ -319,27 +319,27 @@ export type TurnObservabilityEvents = EventMap<{
 /**
  * Valid event name keys for the {@link @nhtio/adk!TurnRunner} functional bus.
  *
- * @typeParam K - Inferred from the key of {@link TurnEvents}.
+ * @template K - Inferred from the key of {@link TurnEvents}.
  */
 export type TurnEvent<K> = Key<K, TurnEvents>
 
 /**
  * Listener signature for a given {@link @nhtio/adk!TurnRunner} functional event.
  *
- * @typeParam K - The event key; inferred from the key of {@link TurnEvents}.
+ * @template K - The event key; inferred from the key of {@link TurnEvents}.
  */
 export type TurnEventListener<K> = Listener<K, TurnEvents>
 
 /**
  * Valid event name keys for the {@link @nhtio/adk!TurnRunner} observability bus.
  *
- * @typeParam K - Inferred from the key of {@link TurnObservabilityEvents}.
+ * @template K - Inferred from the key of {@link TurnObservabilityEvents}.
  */
 export type TurnObservabilityEvent<K> = Key<K, TurnObservabilityEvents>
 
 /**
  * Listener signature for a given {@link @nhtio/adk!TurnRunner} observability event.
  *
- * @typeParam K - The event key; inferred from the key of {@link TurnObservabilityEvents}.
+ * @template K - The event key; inferred from the key of {@link TurnObservabilityEvents}.
  */
 export type TurnObservabilityEventListener<K> = Listener<K, TurnObservabilityEvents>

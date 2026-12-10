@@ -6,7 +6,14 @@ import type {
   ServeIsolatedOptions,
 } from '@nhtio/adk/batteries/isolation'
 
-/** Serve a specification over the current worker thread's parent port. */
+/**
+ * Serve a specification over the current worker thread's parent port.
+ *
+ * @param spec - Declared service methods, streams, and events.
+ * @param factory - Builds the guest implementation with host capabilities.
+ * @param options - Guest codec and observability settings.
+ * @returns A stop function that tears down the guest endpoint.
+ */
 export const serveIsolatedWorker = <S extends IsolatedServiceSpec>(
   spec: S,
   factory: IsolatedImplementationFactory<S>,

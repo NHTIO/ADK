@@ -87,6 +87,8 @@ export class InMemorySpoolReader implements SpoolReader {
 /**
  * Drains a `ReadableStream<Uint8Array>` into a single concatenated `Uint8Array`.
  *
+ * @param stream - Byte stream to read and concatenate.
+ * @returns All stream chunks copied into one byte array.
  * @remarks
  * In-memory storage cannot stream-to-disk, so a stream input is buffered fully — the documented
  * trade-off for {@link InMemorySpoolStore}. Use {@link @nhtio/adk/batteries/storage/opfs!OpfsSpoolStore}
@@ -210,6 +212,7 @@ export class InMemorySpoolStore implements SpoolStore {
    * @remarks
    * Existing readers handed out by prior `write()` / `read()` calls remain valid — they hold
    * their own snapshot.
+   * @returns Nothing; the backing entry map is emptied in place.
    */
   clear(): void {
     this.#entries.clear()
@@ -217,6 +220,7 @@ export class InMemorySpoolStore implements SpoolStore {
 
   /**
    * Returns the number of entries currently in the store.
+   * @returns Count of callId entries currently held by the store.
    */
   get size(): number {
     return this.#entries.size

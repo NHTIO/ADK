@@ -8,7 +8,7 @@ import { validator } from '@nhtio/validation'
  * Performs three checks in order: `instanceof ctor`, `Symbol.hasInstance`, then constructor-name
  * comparison. The constructor-name fallback handles cross-realm cases where `instanceof` fails.
  *
- * @typeParam T - The expected instance type.
+ * @template T - The expected instance type.
  * @param value - The value to test.
  * @param type - The constructor name to compare against when `instanceof` is unavailable.
  * @param ctor - Optional constructor to use for `instanceof` and `Symbol.hasInstance` checks.

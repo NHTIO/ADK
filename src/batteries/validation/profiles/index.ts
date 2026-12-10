@@ -66,7 +66,11 @@ export const ORDERING_PROFILES: Readonly<Record<string, RegisteredOrderingProfil
   tool_call_id_uniqueness: toolCallIdUniqueness,
 }
 
-/** Resolves a non-parameterized behavior by its registry name. */
+/**
+ * Resolves a non-parameterized behavior by its registry name.
+ * @param name - Registered behavior name.
+ * @returns The registered profile.
+ */
 export const getOrderingProfile = (name: string): OrderingProfile => {
   const registered = ORDERING_PROFILES[name]
   if (registered === undefined || typeof registered === 'function')
@@ -74,7 +78,11 @@ export const getOrderingProfile = (name: string): OrderingProfile => {
   return registered
 }
 
-/** Resolves a parameterized behavior token used by `FAMILY_RECIPES`. */
+/**
+ * Resolves a parameterized behavior token used by `FAMILY_RECIPES`.
+ * @param name - Behavior name and optional colon-separated arguments.
+ * @returns The resolved profile.
+ */
 export const resolveOrderingBehavior = (name: string): OrderingProfile => {
   const [behavior, ...args] = name.split(':')
   if (behavior === 'full_history_preservation' && args.length === 1)

@@ -60,6 +60,8 @@ export type StructuredPredicate = PredicateLeaf | AllPredicate | AnyPredicate | 
 /**
  * Type guard for {@link PredicateLeaf}. A leaf is a plain object carrying a string `path` and a
  * string `op`; the `op` is narrowed to `PredicateOp` only when it is a member of the closed set.
+ * @param v - Candidate predicate to inspect.
+ * @returns Whether it is a valid leaf.
  */
 export const isPredicateLeaf = (v: unknown): v is PredicateLeaf => {
   if (!isObject(v)) return false
@@ -72,6 +74,8 @@ export const isPredicateLeaf = (v: unknown): v is PredicateLeaf => {
 /**
  * Type guard for {@link AllPredicate}. An `all` combinator is a plain object whose sole
  * discriminator key `all` holds an array of structured predicates.
+ * @param v - Candidate predicate to inspect.
+ * @returns Whether it is a valid all combinator.
  */
 export const isAllPredicate = (v: unknown): v is AllPredicate => {
   if (!isObject(v)) return false
@@ -83,6 +87,8 @@ export const isAllPredicate = (v: unknown): v is AllPredicate => {
 /**
  * Type guard for {@link AnyPredicate}. An `any` combinator is a plain object whose sole
  * discriminator key `any` holds an array of structured predicates.
+ * @param v - Candidate predicate to inspect.
+ * @returns Whether it is a valid any combinator.
  */
 export const isAnyPredicate = (v: unknown): v is AnyPredicate => {
   if (!isObject(v)) return false
@@ -94,6 +100,8 @@ export const isAnyPredicate = (v: unknown): v is AnyPredicate => {
 /**
  * Type guard for {@link NotPredicate}. A `not` combinator is a plain object whose sole
  * discriminator key `not` holds a single structured predicate.
+ * @param v - Candidate predicate to inspect.
+ * @returns Whether it is a valid not combinator.
  */
 export const isNotPredicate = (v: unknown): v is NotPredicate => {
   if (!isObject(v)) return false
@@ -105,6 +113,8 @@ export const isNotPredicate = (v: unknown): v is NotPredicate => {
  * Type guard for the whole {@link StructuredPredicate} union. A value is a structured predicate
  * iff it is one of the four shapes. Because the combinator shapes are discriminated by their
  * single key and a leaf by `path`/`op`, the four guards are mutually exclusive.
+ * @param v - Candidate predicate to inspect.
+ * @returns Whether it matches a structured predicate form.
  */
 export const isStructuredPredicate = (v: unknown): v is StructuredPredicate => {
   return isPredicateLeaf(v) || isAllPredicate(v) || isAnyPredicate(v) || isNotPredicate(v)
@@ -112,6 +122,8 @@ export const isStructuredPredicate = (v: unknown): v is StructuredPredicate => {
 
 /**
  * Type guard for {@link PredicateOp}. `op` is a member of the closed set.
+ * @param v - Candidate operator to inspect.
+ * @returns Whether it is a supported operator.
  */
 const isPredicateOp = (v: unknown): v is PredicateOp => {
   return (
@@ -139,6 +151,8 @@ const STRUCTURAL_KEYS = ['all', 'any', 'not', 'path', 'op'] as const
 
 /**
  * The structural keys an object actually carries, in a stable order.
+ * @param v - Object to inspect.
+ * @returns Recognized structural keys present on the object.
  */
 const presentStructuralKeys = (v: object): string[] => STRUCTURAL_KEYS.filter((k) => k in v)
 
@@ -146,6 +160,8 @@ const presentStructuralKeys = (v: object): string[] => STRUCTURAL_KEYS.filter((k
  * True when an object carries exactly one predicate FORM: a leaf (`path`/`op` with no combinator
  * key), or exactly one of `all`/`any`/`not`. A value mixing a leaf with a combinator, or carrying
  * more than one combinator key, is ambiguous and is not a single form.
+ * @param v - Predicate object to inspect.
+ * @returns Whether its structural keys identify one form.
  */
 const isSingleForm = (v: object): boolean => {
   const present = presentStructuralKeys(v)
@@ -189,6 +205,7 @@ export const MAX_PREDICATE_DEPTH = 256
  * resembles, so the author knows what to change.
  *
  * @param value - The untrusted value to validate, as read from a plan's `predicate` field.
+ * @param depth - Current combinator nesting depth.
  * @returns A discriminated result: `{ok: true, predicate}` on success, or `{ok: false, reason}`
  *   naming the fix on failure.
  */
@@ -340,6 +357,8 @@ export const parseStructuredPredicate = (
 /**
  * A short, safe description of a value for use in a model-addressed reason. Never throws and
  * never inspects live objects beyond their constructor name.
+ * @param v - Value to describe.
+ * @returns A short description suitable for an error.
  */
 const describe = (v: unknown): string => {
   if (v === null) return 'null'
@@ -406,6 +425,9 @@ export const loadOnce = (id: string, loader: () => Promise<void>): (() => Promis
  * install command. The package name is derived from the cell id (a cell id is expected to be the
  * package it loads, e.g. `'jexl'` or `'fengari'`); the install command is the standard
  * `npm install <id>`.
+ * @param id - Cell identifier and expected peer package name.
+ * @param err - Underlying import failure.
+ * @returns Battery-scoped unavailable-cell exception.
  */
 const toCellUnavailable = (id: string, err: unknown): unknown => {
   const message =

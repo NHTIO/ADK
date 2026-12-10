@@ -55,7 +55,15 @@ export const psSingleQuotedLiteral = (s: string): string => {
   return `'${sanitized.replace(/'/g, "''")}'`
 }
 
-/** Builds the PowerShell `System.Speech` script body for win32. Pure. */
+/**
+ * Builds the PowerShell `System.Speech` script body for win32. Pure.
+ * @param input - Resolved speech synthesis settings.
+ * @param input.outPath - WAV output path.
+ * @param input.text - Text to speak.
+ * @param input.voice - Optional installed voice name.
+ * @param input.win32Rate - Optional PowerShell speech rate.
+ * @returns The PowerShell script that writes the synthesized WAV.
+ */
 const buildWin32Script = (input: {
   outPath: string
   text: string
@@ -95,6 +103,7 @@ const buildWin32Script = (input: {
  * synthesis is expressed as a single `-Command` PowerShell script (there is no positional-flag slot
  * to forward them into safely).
  *
+ * @param input - Platform and resolved speech synthesis settings.
  * @param input.platform - The target platform.
  * @param input.outPath - The scratch WAV output path the binary writes to.
  * @param input.text - The text to synthesize.

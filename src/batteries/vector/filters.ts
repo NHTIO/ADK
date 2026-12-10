@@ -25,10 +25,15 @@ export interface RawExpr {
  *
  * @param sql - The raw expression text.
  * @param bindings - Positional binding values.
+ * @returns A raw expression carrying the text and bindings.
  */
 export const raw = (sql: string, bindings: unknown[] = []): RawExpr => ({ __raw: sql, bindings })
 
-/** Type guard: `true` if `v` is a {@link RawExpr}. */
+/**
+ * Type guard: `true` if `v` is a {@link RawExpr}.
+ * @param v - Value to inspect for raw expression fields.
+ * @returns Whether the value has raw text and bindings.
+ */
 export const isRawExpr = (v: unknown): v is RawExpr =>
   isObject(v) && typeof v.__raw === 'string' && Array.isArray(v.bindings)
 
@@ -62,15 +67,27 @@ export interface RawFilter {
 /** Any filter node: a {@link FilterCondition}, a {@link FilterGroup}, or a {@link RawFilter}. */
 export type VectorFilter = FilterCondition | FilterGroup | RawFilter
 
-/** Type guard: `true` if `f` is a {@link FilterCondition}. */
+/**
+ * Type guard: `true` if `f` is a {@link FilterCondition}.
+ * @param f - Filter node to inspect.
+ * @returns Whether the node is a field comparison.
+ */
 export const isFilterCondition = (f: VectorFilter): f is FilterCondition =>
   typeof (f as FilterCondition).field === 'string' && typeof (f as FilterCondition).op === 'string'
 
-/** Type guard: `true` if `f` is a {@link RawFilter}. */
+/**
+ * Type guard: `true` if `f` is a {@link RawFilter}.
+ * @param f - Filter node to inspect.
+ * @returns Whether the node is an adapter-dialect filter.
+ */
 export const isRawFilter = (f: VectorFilter): f is RawFilter =>
   typeof (f as RawFilter).$dialect === 'string'
 
-/** Type guard: `true` if `f` is a {@link FilterGroup} (neither a condition nor a raw filter). */
+/**
+ * Type guard: `true` if `f` is a {@link FilterGroup} (neither a condition nor a raw filter).
+ * @param f - Filter node to inspect.
+ * @returns Whether the node is a nested filter group.
+ */
 export const isFilterGroup = (f: VectorFilter): f is FilterGroup =>
   !isFilterCondition(f) && !isRawFilter(f)
 

@@ -82,6 +82,7 @@ export interface MarkdownSection {
 
 /**
  * Returns a configured remark processor with frontmatter and GFM support.
+ * @returns The configured remark processor.
  */
 function processor() {
   return remark().use(remarkFrontmatter).use(remarkGfm)
@@ -90,6 +91,8 @@ function processor() {
 /**
  * Parses a heading line (e.g. `## My Heading`) and returns `{ depth, text }`, or `null` when
  * the line is not an ATX heading.
+ * @param line Line to inspect.
+ * @returns Heading depth and text, or null if not a heading.
  */
 function parseHeadingLine(line: string): { depth: 1 | 2 | 3 | 4 | 5 | 6; text: string } | null {
   const match = /^(#{1,6})\s+(.*)$/.exec(line)
@@ -100,7 +103,9 @@ function parseHeadingLine(line: string): { depth: 1 | 2 | 3 | 4 | 5 | 6; text: s
 
 /**
  * Returns the length of a fence marker at the start of `line` (3+), or `0` if the line is not
- * a fence opener/closer. Handles both backtick (` ``` `) and tilde (`~~~`) fences.
+ * a fence opener/closer. Handles both backtick and tilde fences.
+ * @param line Line to inspect.
+ * @returns The fence marker length, or zero when absent.
  */
 function fenceLength(line: string): number {
   const trimmed = line.trimStart()
@@ -109,8 +114,10 @@ function fenceLength(line: string): number {
 }
 
 /**
- * Extracts the language identifier from a fence opener line (e.g. ` ```ts ` → `'ts'`), or
+ * Extracts the language identifier from a fence opener line, or
  * `null` when none is present.
+ * @param line Fence opener to inspect.
+ * @returns The language identifier, or null when absent.
  */
 function fenceLang(line: string): string | null {
   const trimmed = line.trimStart()
@@ -142,6 +149,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
   #frontmatter: Record<string, unknown> | null | undefined
 
   /**
+   * Construct a Markdown artifact backed by a spool reader.
    * @param reader - The backing store to read from.
    */
   constructor(reader: SpoolReader) {
@@ -156,6 +164,8 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    * `Symbol.hasInstance`, then a `constructor.name` fallback. Matches the pattern used by every
    * other class guard in the ADK; safe against the dual-module-copy case where two distinct
    * `SpooledMarkdownArtifact` classes coexist in the same realm.
+   * @param value Value to check.
+   * @returns Whether the value is a spooled Markdown artifact.
    */
   public static isSpooledMarkdownArtifact(value: unknown): value is SpooledMarkdownArtifact {
     return isInstanceOf(value, 'SpooledMarkdownArtifact', SpooledMarkdownArtifact)
@@ -317,6 +327,8 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    * register one `ArtifactTool` per markdown-specific descriptor narrowed to markdown
    * artifacts. Downstream consumers building their own subclasses should follow the same
    * shape.
+   * @param ctx Dispatch context containing artifacts to query.
+   * @returns A registry of base and Markdown-specific artifact tools.
    */
   public static override forgeTools(ctx: DispatchContext): ToolRegistry {
     const registry = SpooledArtifact.forgeTools(ctx)
@@ -382,6 +394,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
 
   /**
    * Builds the structural index in a single top-to-bottom pass, retaining only metadata.
+   * @returns The cached or newly built heading and code-block index.
    */
   async #resolveIndex(): Promise<MarkdownIndex> {
     if (this.#index !== undefined) return this.#index
@@ -485,6 +498,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    * Short-circuits after reading the frontmatter block — never reads the document body. Caches
    * the result so subsequent calls are free. The result is `undefined` (not an empty object)
    * when no frontmatter is found, distinguishing "no frontmatter" from "empty frontmatter".
+   * @returns Parsed frontmatter, or undefined when no complete block is found.
    */
   async md_frontmatter(): Promise<Record<string, unknown> | undefined> {
     if (this.#frontmatter !== undefined) return this.#frontmatter ?? undefined
@@ -525,6 +539,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    * Uses the cached structural index — no content is fetched from the {@link @nhtio/adk!SpoolReader}.
    *
    * @param depth - When provided, only headings at this ATX depth (1–6) are returned.
+   * @returns Matching heading entries in document order.
    */
   async md_headings(depth?: 1 | 2 | 3 | 4 | 5 | 6): Promise<MarkdownHeadingEntry[]> {
     const index = await this.#resolveIndex()
@@ -541,6 +556,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    *
    * @param lang - When provided, only blocks with this exact lang identifier are returned.
    *   Pass an empty string to match blocks with no lang identifier.
+   * @returns Matching fenced code-block entries.
    */
   async md_code_blocks(lang?: string): Promise<MarkdownCodeEntry[]> {
     const index = await this.#resolveIndex()
@@ -560,6 +576,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    * deeper headings become part of the body.
    *
    * @param depth - When provided, only sections at this ATX depth (1–6) are returned.
+   * @returns Matching section line ranges.
    */
   async md_sections(depth?: 1 | 2 | 3 | 4 | 5 | 6): Promise<MarkdownSection[]> {
     const index = await this.#resolveIndex()
@@ -586,6 +603,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    *
    * @param startLine - 0-based start line (inclusive). Defaults to `0`.
    * @param endLine - 0-based end line (exclusive). Defaults to `lineCount()`.
+   * @returns The parsed MDAST root for the selected lines.
    */
   async md_ast(startLine?: number, endLine?: number): Promise<Root> {
     const lines = await this.cat(startLine, endLine)
@@ -597,6 +615,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    *
    * @param startLine - 0-based start line (inclusive). Defaults to `0`.
    * @param endLine - 0-based end line (exclusive). Defaults to `lineCount()`.
+   * @returns Link text, URLs, and optional titles from the selected lines.
    */
   async md_links(
     startLine?: number,
@@ -620,6 +639,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    *
    * @param startLine - 0-based start line (inclusive). Defaults to `0`.
    * @param endLine - 0-based end line (exclusive). Defaults to `lineCount()`.
+   * @returns Image alt text, URLs, and optional titles from the selected lines.
    */
   async md_images(
     startLine?: number,
@@ -647,6 +667,7 @@ export class SpooledMarkdownArtifact extends SpooledArtifact {
    *
    * @param startLine - 0-based start line (inclusive). Defaults to `0`.
    * @param endLine - 0-based end line (exclusive). Defaults to `lineCount()`.
+   * @returns Plain text extracted from the selected lines.
    */
   async md_text(startLine?: number, endLine?: number): Promise<string> {
     const lines = await this.cat(startLine, endLine)

@@ -27,6 +27,7 @@ declare module 'evaluatex' {
    * @param expression ASCII or LaTeX expression to parse and evaluate.
    * @param constants Values baked in at compile time (constants, function aliases).
    * @param options Compiler options.
+   * @returns A compiled expression callable with runtime variables.
    */
   function evaluatex(
     expression: string,

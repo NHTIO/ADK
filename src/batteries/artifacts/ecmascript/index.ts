@@ -175,6 +175,7 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
   #scriptKind: 'js' | 'jsx' | 'ts' | 'tsx'
 
   /**
+   * Creates a source artifact with the selected parser options.
    * @param reader - The backing store to read from.
    * @param options - Optional configuration.
    * @param options.fileName - The source file name. When provided, script kind is inferred from
@@ -197,6 +198,8 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Returns `true` if `value` is a {@link SpooledEcmaScriptArtifact} instance.
+   * @param value - Value to check.
+   * @returns Whether the value is an EcmaScript artifact.
    *
    * @remarks
    * Uses the cross-realm-safe {@link @nhtio/adk!isInstanceOf} guard. Safe against the
@@ -286,6 +289,8 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Forges base-class tools plus EcmaScript-specific tools narrowed to {@link SpooledEcmaScriptArtifact}.
+   * @param ctx - Dispatch context containing artifacts to query.
+   * @returns Registry of applicable base and source query tools.
    */
   public static override forgeTools(ctx: DispatchContext): ToolRegistry {
     const registry = SpooledArtifact.forgeTools(ctx)
@@ -345,6 +350,8 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Infer script kind from file extension.
+   * @param fileName - Source file name, if known.
+   * @returns The inferred script kind, or undefined for an unknown extension.
    */
   #inferScriptKind(fileName: string | undefined): 'js' | 'jsx' | 'ts' | 'tsx' | undefined {
     if (!fileName) return undefined
@@ -372,6 +379,7 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Load the TypeScript module, wrapping module-resolution errors in the battery exception.
+   * @returns The shared TypeScript compiler module.
    * @internal
    */
   static async #loadTypeScript(): Promise<any> {
@@ -389,6 +397,7 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Resolve and cache the parsed SourceFile.
+   * @returns The parsed source file.
    */
   async #resolveSourceFile(): Promise<SourceFile> {
     if (this.#sourceFile !== undefined) {
@@ -421,6 +430,8 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Return every top-level declaration, optionally filtered by kind.
+   * @param kind - Optional declaration kind to select.
+   * @returns Matching declarations with their source ranges.
    */
   async es_symbols(kind?: string): Promise<EcmaScriptSymbol[]> {
     const ts = await SpooledEcmaScriptArtifact.#loadTypeScript()
@@ -522,6 +533,7 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Return every import declaration.
+   * @returns Import declarations and their bindings.
    */
   async es_imports(): Promise<EcmaScriptImport[]> {
     const ts = await SpooledEcmaScriptArtifact.#loadTypeScript()
@@ -580,6 +592,7 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Return every export declaration and re-export.
+   * @returns Exports and re-exports found in the source.
    */
   async es_exports(): Promise<EcmaScriptExport[]> {
     const ts = await SpooledEcmaScriptArtifact.#loadTypeScript()
@@ -705,6 +718,7 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Return a structural outline of classes and interfaces with their members.
+   * @returns Class and interface entries with member ranges.
    */
   async es_outline(): Promise<OutlineEntry[]> {
     const ts = await SpooledEcmaScriptArtifact.#loadTypeScript()
@@ -748,6 +762,10 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Extract members from a class node.
+   * @param ts - TypeScript compiler API.
+   * @param sf - Source file used to calculate ranges.
+   * @param classNode - Class declaration to inspect.
+   * @returns Recognized class members and their ranges.
    */
   #getMembersFromNode(ts: any, sf: SourceFile, classNode: any): OutlineMember[] {
     const members: OutlineMember[] = []
@@ -788,6 +806,10 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Extract members from an interface node.
+   * @param ts - TypeScript compiler API.
+   * @param sf - Source file used to calculate ranges.
+   * @param interfaceNode - Interface declaration to inspect.
+   * @returns Recognized interface members and their ranges.
    */
   #getMembersFromInterfaceNode(ts: any, sf: SourceFile, interfaceNode: any): OutlineMember[] {
     const members: OutlineMember[] = []
@@ -831,6 +853,10 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Search for a named top-level declaration. Returns the matching node or undefined.
+   * @param ts - TypeScript compiler API.
+   * @param sf - Source file to search.
+   * @param name - Declaration name to locate.
+   * @returns Matching declaration node, or undefined.
    *
    * @remarks
    * Searches FunctionDeclaration, ClassDeclaration, InterfaceDeclaration, EnumDeclaration,
@@ -867,6 +893,10 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
   /**
    * Search for a named member (method, property, constructor, accessor, or signature)
    * within class and interface declarations. Returns the matching node or undefined.
+   * @param ts - TypeScript compiler API.
+   * @param sf - Source file to search.
+   * @param name - Member name to locate.
+   * @returns First matching member node, or undefined.
    *
    * @remarks
    * Searches class members: MethodDeclaration, PropertyDeclaration, ConstructorDeclaration,
@@ -941,6 +971,11 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Extract the signature text of a declaration, excluding the body.
+   * @param ts - TypeScript compiler API.
+   * @param sf - Source file containing the declaration.
+   * @param node - Declaration node to extract.
+   * @returns Signature text, or an empty string for unsupported nodes.
+   *
    * For functions/methods: includes type parameters, parameters, and return type.
    * For classes: includes the class keyword, name, type parameters, and heritage.
    * For interfaces: includes the interface keyword, name, type parameters, and heritage.
@@ -1061,6 +1096,8 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
    * and interface members (method signatures, property signatures) — the same lookup
    * {@link SpooledEcmaScriptArtifact.es_jsdoc} uses, so the two always agree on what a
    * name resolves to.
+   * @param name - Declaration or member name to locate.
+   * @returns Signature text, or an empty string when not found.
    */
   async es_signature(name: string): Promise<string> {
     const ts = await SpooledEcmaScriptArtifact.#loadTypeScript()
@@ -1079,6 +1116,8 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
    * and interface members (method signatures, property signatures) — the same lookup
    * {@link SpooledEcmaScriptArtifact.es_signature} uses, so the two always agree on what a
    * name resolves to.
+   * @param name - Declaration or member name to locate.
+   * @returns Attached JSDoc text, or an empty string when absent.
    */
   async es_jsdoc(name: string): Promise<string> {
     const ts = await SpooledEcmaScriptArtifact.#loadTypeScript()
@@ -1111,6 +1150,8 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Return every line where an identifier appears (syntactic scan only).
+   * @param name - Identifier spelling to find.
+   * @returns Source locations of matching identifiers.
    */
   async es_references(name: string): Promise<IdentifierReference[]> {
     const ts = await SpooledEcmaScriptArtifact.#loadTypeScript()
@@ -1137,6 +1178,7 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Serialise this SpooledEcmaScriptArtifact into an encoder snapshot.
+   * @returns Reader descriptor and parser options for reconstruction.
    */
   [ENCODE_METHOD](): AdkEncodableSnapshot {
     return dataOnlySnapshot({
@@ -1148,6 +1190,8 @@ export class SpooledEcmaScriptArtifact extends SpooledArtifact {
 
   /**
    * Reconstruct a SpooledEcmaScriptArtifact from an encoder snapshot.
+   * @param data - Snapshot containing the reader descriptor and parser options.
+   * @returns A fresh source artifact backed by the resolved reader.
    */
   static [DECODE_METHOD](data: AdkEncodableSnapshot): SpooledEcmaScriptArtifact {
     const snapshot = data as {

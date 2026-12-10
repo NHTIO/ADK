@@ -34,7 +34,11 @@ export const ALLOWED_RIPGREP_FLAGS = [
 
 const allowedShellText = POSIX_SHELLS.join(', ')
 
-/** Validate the shell selected by the Node SRT adapter. */
+/**
+ * Validate the shell selected by the Node SRT adapter.
+ * @param value - Absolute path to an allowed POSIX shell; defaults to /bin/bash.
+ * @returns The validated shell path.
+ */
 export const validateBinShell = (value = '/bin/bash'): string => {
   if (!value.startsWith('/')) {
     throw new E_INVALID_SANDBOX_CONFIG([
@@ -53,7 +57,12 @@ export const validateBinShell = (value = '/bin/bash'): string => {
 /** Alias used by the SRT adapter at construction time. */
 export const assertPosixBinShell = validateBinShell
 
-/** Validate a configurable binary path without checking whether the binary exists. */
+/**
+ * Validate a configurable binary path without checking whether the binary exists.
+ * @param value - Optional absolute binary path to check for NUL bytes.
+ * @param optionName - Configuration option named in validation errors.
+ * @returns The validated path, or undefined when none was supplied.
+ */
 export const validateAbsoluteBinaryPath = (
   value: string | undefined,
   optionName: string
@@ -70,7 +79,11 @@ export const validateAbsoluteBinaryPath = (
   return value
 }
 
-/** Reject an argv value which would otherwise be interpreted as an option. */
+/**
+ * Reject an argv value which would otherwise be interpreted as an option.
+ * @param value - Argument rejected if it begins with a dash or contains NUL.
+ * @returns the validated argument.
+ */
 export const assertArgvValue = (value: string): string => {
   if (value.startsWith('-')) {
     throw new E_INVALID_SANDBOX_CONFIG([
@@ -83,13 +96,21 @@ export const assertArgvValue = (value: string): string => {
   return value
 }
 
-/** Whether a binary in the table can receive the argv terminator. */
+/**
+ * Whether a binary in the table can receive the argv terminator.
+ * @param binary - Binary whose argument handling is checked.
+ * @returns Whether its basename is known to honor the terminator.
+ */
 export const binaryHonorsDoubleDash = (binary: string): boolean => {
   const basename = binary.slice(binary.lastIndexOf('/') + 1)
   return (DOUBLE_DASH_BINARIES as readonly string[]).includes(basename)
 }
 
-/** Validate a flag emitted by a trusted adapter, not a model-supplied value. */
+/**
+ * Validate a flag emitted by a trusted adapter, not a model-supplied value.
+ * @param flag - Flag checked against the allowed set.
+ * @returns The original flag including any value.
+ */
 export const assertAllowedRipgrepFlag = (flag: string): string => {
   const name = flag.includes('=') ? flag.slice(0, flag.indexOf('=')) : flag
   if (!(ALLOWED_RIPGREP_FLAGS as readonly string[]).includes(name)) {
@@ -104,6 +125,8 @@ export const assertAllowedRipgrepFlag = (flag: string): string => {
  * Quote argv using SRT's maintained POSIX implementation.
  *
  * The import is deliberately lazy: SRT is an optional peer and is ESM-only.
+ * @param args - Arguments quoted for shell execution.
+ * @returns A POSIX shell command fragment containing the quoted arguments.
  */
 export const quoteShellArgs = async (args: readonly string[]): Promise<string> => {
   const nulIndex = args.findIndex((arg) => arg.includes('\0'))
@@ -117,7 +140,11 @@ export const quoteShellArgs = async (args: readonly string[]): Promise<string> =
   return module.quote([...args])
 }
 
-/** Quote one command string as one shell argument. */
+/**
+ * Quote one command string as one shell argument.
+ * @param value - Command string to quote as a single argument.
+ * @returns The shell-quoted argument.
+ */
 export const quoteShellValue = async (value: string): Promise<string> => quoteShellArgs([value])
 
 /** Compatibility alias for consumers that describe this operation as escaping. */

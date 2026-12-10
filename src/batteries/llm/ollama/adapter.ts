@@ -240,6 +240,8 @@ export class OllamaAdapter {
   readonly #baseline: OllamaAdapterOptions
 
   /**
+   * Creates an adapter with validated baseline options.
+   *
    * @param options - Constructor-baseline options. Re-validated on every iteration after
    *   per-dispatch and per-iteration overrides are layered in.
    * @throws {@link @nhtio/adk/batteries/llm/ollama!E_INVALID_OLLAMA_OPTIONS} when `options` does not satisfy `ollamaOptionsSchema`.
@@ -254,6 +256,7 @@ export class OllamaAdapter {
    *
    * @param overrides - Optional executor-scope overrides. Higher precedence than the baseline,
    *   lower precedence than `ctx.stash[STASH_KEY]`.
+   * @returns An executor bound to this adapter and its overrides.
    */
   executor(overrides?: Partial<OllamaAdapterOptions>): DispatchExecutorFn {
     const baseline = this.#baseline
@@ -1057,6 +1060,9 @@ export class OllamaAdapter {
 
   /**
    * Returns `true` when `value` is an {@link OllamaAdapter} instance.
+   *
+   * @param value - Value to test for adapter identity.
+   * @returns Whether the value is an Ollama adapter.
    */
   public static isOllamaAdapter(value: unknown): value is OllamaAdapter {
     return isInstanceOf(value, 'OllamaAdapter', OllamaAdapter)

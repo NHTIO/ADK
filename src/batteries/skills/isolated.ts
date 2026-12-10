@@ -30,7 +30,18 @@ const parameterShape = (params: readonly SkillScriptParam[] | undefined) => {
   return shape
 }
 
-/** Forge the isolated (tier-2) tools belonging to one loaded skill. */
+/**
+ * Forge the isolated (tier-2) tools belonging to one loaded skill.
+ * @param o - Declarations, guest isolation settings, and live skill ownership.
+ * @param o.declarations - Isolated tool definitions to expose for the skill.
+ * @param o.isolation - Guest runtime, capabilities, and execution limits.
+ * @param o.gate - Optional approval function applied before guest execution.
+ * @param o.record - Skill liveness record guarding active executions.
+ * @param o.skill - Identity attached to tools and their registry metadata.
+ * @param o.skill.id - Skill identifier used for tool ownership and liveness errors.
+ * @param o.skill.version - Version recorded on each forged tool.
+ * @returns Tools that execute their declarations inside isolated guests.
+ */
 export const forgeIsolatedTools = (o: {
   declarations: readonly SkillIsolatedTool[]
   isolation: SkillIsolationConfig
@@ -109,7 +120,14 @@ export const forgeIsolatedTools = (o: {
   })
 }
 
-/** Validate the structural safety choice before any skill descriptor is loaded. */
+/**
+ * Validate the structural safety choice before any skill descriptor is loaded.
+ * @param config - Isolation settings and explicit unsafe opt-in.
+ * @param config.isolation - Guest runtime settings, when isolation is enabled.
+ * @param config.unsafe - Explicitly enabled safety-boundary exceptions.
+ * @param config.unsafe.isolatedToolsInProcess - Opts into running isolated tools in-process.
+ * @throws {@link E_INVALID_SKILLS_CONFIG} when isolation lacks a guest resolver without opt-in.
+ */
 export const validateIsolationConfig = (config: {
   isolation?: SkillIsolationConfig
   unsafe?: { isolatedToolsInProcess?: true }

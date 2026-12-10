@@ -44,7 +44,12 @@ const literalKey = (prop: TSESTree.Property): string | undefined => {
   return undefined
 }
 
-/** The statically-known string value of a node, or `undefined` when it is dynamic. */
+/**
+ * Extract a statically-known string from a literal or expression-free template.
+ *
+ * @param node - Syntax node to inspect.
+ * @returns Its string value, or undefined when it is dynamic or non-string.
+ */
 const staticString = (node: TSESTree.Node): string | undefined => {
   if (node.type === 'Literal' && typeof node.value === 'string') return node.value
   if (node.type === 'TemplateLiteral' && node.expressions.length === 0) {

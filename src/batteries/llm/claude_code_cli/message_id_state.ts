@@ -26,7 +26,11 @@ export interface MessageIdState {
   messageIndex: number
 }
 
-/** Fresh state for a new `startTurn` spawn. */
+/**
+ * Fresh state for a new `startTurn` spawn.
+ *
+ * @returns A state initialized before any message has been observed.
+ */
 export const createMessageIdState = (): MessageIdState => ({
   partialMessageId: undefined,
   messageIndex: 0,
@@ -37,6 +41,9 @@ export const createMessageIdState = (): MessageIdState => ({
  * `partialMessageId` if this is the first delta seen for the in-progress message, so every
  * subsequent partial delta (and the eventual complete-message line) reuses the SAME id — call
  * this, and only this, before ever `await`-ing the corresponding `writeEvent`.
+ *
+ * @param state - Mutable state for the current spawn.
+ * @returns The identifier shared by partial deltas for the current message.
  */
 export const claimPartialDeltaId = (state: MessageIdState): string => {
   const id = state.partialMessageId ?? `message-${state.messageIndex}`
@@ -52,6 +59,9 @@ export const claimPartialDeltaId = (state: MessageIdState): string => {
  * case the complete line's own text must NOT be re-sent as the delta, or the adapter's per-id
  * accumulator would duplicate it) — matching the wrapper's pre-existing `partialMessageId ===
  * undefined ? text : ''` decision, now made in the same atomic step as the claim itself.
+ *
+ * @param state - Mutable state for the current spawn.
+ * @returns The sealed message identifier and whether partial text was already emitted.
  */
 export const claimCompleteMessageId = (
   state: MessageIdState

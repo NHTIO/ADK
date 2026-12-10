@@ -88,6 +88,10 @@ const json = (value: unknown): string => JSON.stringify(value)
  * Why a per-call policy's network section is not the session baseline, or an empty list when it
  * EQUALS the baseline.
  *
+ * @param baseline - Baseline network configuration for comparison.
+ * @param policy - Sandbox policy applied to the invocation.
+ * @param sessionReasons - Denial reasons from the live session configuration.
+ * @returns Descriptions of network policy differences.
  * @remarks
  * SRT enforces network allow/deny per REQUEST against the process-global SESSION config, never the
  * per-call `customConfig`: its mux proxy is started once at `initialize()` and `filterNetworkRequest`
@@ -144,7 +148,11 @@ const sameReasons = (
   const aKeys = Object.keys(a)
   return aKeys.length === Object.keys(b).length && aKeys.every((key) => b[key] === a[key])
 }
-/** Coerce an arbitrary upstream value into the string→string denial-reason map SRT expects. */
+/**
+ * Coerce an arbitrary upstream value into the string→string denial-reason map SRT expects.
+ * @param value - Upstream denial reasons to filter.
+ * @returns The string-valued denial reasons, or an empty map.
+ */
 const reasonMap = (value: unknown): Record<string, string> =>
   isObject(value)
     ? Object.fromEntries(
@@ -210,6 +218,8 @@ const resolveHostEnv = (options: SrtEnforcerOptions): Record<string, string> => 
 /**
  * Whether `<cwd>/.git` is a real DIRECTORY.
  *
+ * @param cwd - Working directory used for policy evaluation.
+ * @returns Whether its `.git` entry is a directory.
  * @remarks
  * Load-bearing on Linux only: upstream pushes the workspace-root `.git/hooks` and `.git/config` deny
  * entries just when `.git` is a directory, because in a worktree it is a FILE and denying it would
@@ -226,6 +236,12 @@ const dotGitIsDirectory = (cwd: string): boolean => {
 /**
  * The sole ADK-to-SRT translation point. Keep the upstream type behind this local firewall.
  *
+ * @param policy - Sandbox policy applied to the invocation.
+ * @param runtime - Runtime options used to configure enforcement.
+ * @param runtime.enableWeakerNestedSandbox - Whether to enable weaker nested sandboxing.
+ * @param runtime.bwrapPath - Optional bubblewrap binary path.
+ * @param runtime.socatPath - Optional socat binary path.
+ * @returns The SRT configuration corresponding to the policy.
  * @remarks
  * `runtime` carries ADAPTER-level settings that are deliberately absent from `SandboxPolicy`. That
  * type is ADK-owned, SRT-neutral vocabulary — naming an SRT feature in it would make the firewall
@@ -619,6 +635,12 @@ export const srtEnforcer = async (options: SrtEnforcerOptions): Promise<SandboxP
   /**
    * PER-CALL ADMISSION plus the SRT argv wrap — the one path BOTH execution routes take.
    *
+   * @param argv - Arguments passed to the sandboxed command.
+   * @param policy - Sandbox policy applied to the invocation.
+   * @param signal - Signal used to cancel the operation.
+   * @param workingDir - Working directory for the wrapped command.
+   * @param correlationId - Optional command identifier for violation correlation.
+   * @returns The wrapped argv and environment for the admitted invocation.
    * @remarks
    * `run()` spawns the result itself; {@link srtBinarySandbox} hands it to a `BinaryExecutor`
    * instead. Factoring it out is what keeps those two routes from drifting apart: the network

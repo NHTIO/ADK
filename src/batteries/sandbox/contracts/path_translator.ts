@@ -30,6 +30,10 @@ export const pathTranslatorSchema = validator
     return helpers.error('any.invalid')
   })
 
-/** Structural guard. */
+/**
+ * Structural guard.
+ * @param value - Candidate translator checked for its path and redaction methods.
+ * @returns Whether all required translator methods are callable.
+ */
 export const implementsPathTranslator = (value: unknown): value is PathTranslator =>
   passesSchema(pathTranslatorSchema, value)

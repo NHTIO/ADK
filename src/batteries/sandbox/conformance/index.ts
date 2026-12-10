@@ -117,7 +117,11 @@ const rejects = async (operation: () => Promise<unknown>, message: string) => {
   assert(failed, message)
 }
 
-/** Run protocol and, when supplied, optional filesystem mutation checks. */
+/**
+ * Run protocol and, when supplied, optional filesystem mutation checks.
+ * @param sources - Adapter operations and fixtures exercised by the protocol checks.
+ * @returns A promise that resolves when the protocol checks pass.
+ */
 export function runSandboxConformance(sources: ConformanceSources): Promise<void>
 export function runSandboxConformance(
   sources: ConformanceSources,

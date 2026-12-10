@@ -31,7 +31,13 @@ export interface Chunk {
   char_end: number
 }
 
-/** Split text on double-newline paragraph boundaries, with optional character overlap. */
+/**
+ * Split text on double-newline paragraph boundaries, with optional character overlap.
+ *
+ * @param text - Source text to split.
+ * @param overlap - Number of preceding characters to include in each subsequent chunk.
+ * @returns Paragraph chunks with source positions.
+ */
 export const splitParagraph = (text: string, overlap: number): Chunk[] => {
   const blocks = text
     .split(/\n{2,}/)
@@ -55,7 +61,13 @@ export const splitParagraph = (text: string, overlap: number): Chunk[] => {
   return chunks
 }
 
-/** Split text on sentence-ending punctuation, with optional character overlap. */
+/**
+ * Split text on sentence-ending punctuation, with optional character overlap.
+ *
+ * @param text - Source text to split.
+ * @param overlap - Number of preceding characters to include in each subsequent chunk.
+ * @returns Sentence chunks with source positions.
+ */
 export const splitSentence = (text: string, overlap: number): Chunk[] => {
   const sentences = text.match(/[^.!?]+[.!?](?:\s|$)|[^.!?]+$/g) ?? [text]
   const chunks: Chunk[] = []
@@ -82,7 +94,14 @@ export const splitSentence = (text: string, overlap: number): Chunk[] => {
   return chunks
 }
 
-/** Split text into fixed-size character windows with optional overlap. */
+/**
+ * Split text into fixed-size character windows with optional overlap.
+ *
+ * @param text - Source text to split.
+ * @param chunkSize - Target window size in characters.
+ * @param overlap - Number of characters shared between windows.
+ * @returns Fixed-window chunks with source positions.
+ */
 export const splitFixed = (text: string, chunkSize: number, overlap: number): Chunk[] => {
   const chunks: Chunk[] = []
   const step = Math.max(1, chunkSize - overlap)
@@ -112,7 +131,12 @@ const textPayload = (source: StepPayload, text: string, suffix: string): StepPay
 
 // ── step implementations ─────────────────────────────────────────────────────
 
-/** `chunk` — split text content into retrieval chunks (data result). */
+/**
+ * `chunk` — split text content into retrieval chunks (data result).
+ *
+ * @param ctx - Text payload and chunking options.
+ * @returns Chunk metadata as structured data and JSON text.
+ */
 export const chunkStep: StepImpl = async (ctx) => {
   const by = argOf<string>(ctx.step, 'by') ?? 'paragraph'
   const size = argOf<number>(ctx.step, 'size') ?? 1000
@@ -131,6 +155,9 @@ export const chunkStep: StepImpl = async (ctx) => {
  * `extract.text` — Phase 0 covers the native-text path (txt/md/csv/json/html). Document
  * formats (pdf/docx/…) and OCR routes are added by later phases; until then they fail with a
  * clear reason.
+ *
+ * @param ctx - Media payload to decode as text.
+ * @returns Extracted text as structured data and text.
  */
 export const extractTextStep: StepImpl = async (ctx) => {
   const family = familyOf(ctx.payload.mimeType)
@@ -150,7 +177,12 @@ export const extractTextStep: StepImpl = async (ctx) => {
   }
 }
 
-/** `extract.metadata` — Phase 0: size/MIME/filename basics (format-aware fields come later). */
+/**
+ * `extract.metadata` — Phase 0: size/MIME/filename basics (format-aware fields come later).
+ *
+ * @param ctx - Media payload whose basic metadata is requested.
+ * @returns Metadata as structured data and JSON text.
+ */
 export const extractMetadataStep: StepImpl = async (ctx) => {
   const meta = {
     filename: ctx.payload.filename,
@@ -179,7 +211,12 @@ const applyRedaction = (text: string, patterns: MediaArgScalar[], replacement: s
   return out
 }
 
-/** `redact` — Phase 0: the text-media path. Document-format in-place redaction lands later. */
+/**
+ * `redact` — Phase 0: the text-media path. Document-format in-place redaction lands later.
+ *
+ * @param ctx - Text payload, match patterns, and replacement.
+ * @returns A text payload with matches redacted.
+ */
 export const redactStep: StepImpl = async (ctx) => {
   const mime = ctx.payload.mimeType.toLowerCase()
   if (!isTextual(mime)) {
@@ -195,7 +232,12 @@ export const redactStep: StepImpl = async (ctx) => {
   return { kind: 'media', payload: textPayload(ctx.payload, text, 'txt') }
 }
 
-/** `update_text` — Phase 0: the text-media path. */
+/**
+ * `update_text` — Phase 0: the text-media path.
+ *
+ * @param ctx - Text payload and anchor replacement arguments.
+ * @returns The text payload with its first anchor replaced.
+ */
 export const updateTextStep: StepImpl = async (ctx) => {
   const mime = ctx.payload.mimeType.toLowerCase()
   if (!isTextual(mime)) {
@@ -217,13 +259,26 @@ export const updateTextStep: StepImpl = async (ctx) => {
   return { kind: 'media', payload: { ...ctx.payload, bytes: encoder.encode(updated) } }
 }
 
-/** Build a unified diff between two texts using the `diff` peer (lazy import). */
+/**
+ * Build a unified diff between two texts using the `diff` peer (lazy import).
+ *
+ * @param aName - Filename label for the original text.
+ * @param bName - Filename label for the changed text.
+ * @param a - Original text.
+ * @param b - Changed text.
+ * @returns The unified diff patch.
+ */
 const unifiedDiff = async (aName: string, bName: string, a: string, b: string): Promise<string> => {
   const mod = await import('diff')
   return mod.createTwoFilesPatch(aName, bName, a, b)
 }
 
-/** `diff` — compare against another media (text-comparable formats in Phase 0). */
+/**
+ * `diff` — compare against another media (text-comparable formats in Phase 0).
+ *
+ * @param ctx - Source payload and reference to the comparison media.
+ * @returns A unified patch and structured line changes.
+ */
 export const diffStep: StepImpl = async (ctx) => {
   const ref = ctx.step.args.with as MediaRef
   if (ref.kind !== 'id') {
@@ -247,6 +302,9 @@ export const diffStep: StepImpl = async (ctx) => {
 /**
  * `apply_patch` — apply a unified diff, or a structured `*** Begin Patch` envelope
  * (multi-file Add/Delete/Update/Move — the GitHub Copilot apply_patch dialect).
+ *
+ * @param ctx - Source media, patch text, and optional workspace references.
+ * @returns The patched media or resulting workspace files.
  */
 export const applyPatchStep: StepImpl = async (ctx) => {
   const patch = argOf<string>(ctx.step, 'patch') as string
@@ -263,7 +321,13 @@ export const applyPatchStep: StepImpl = async (ctx) => {
   return { kind: 'media', payload: { ...ctx.payload, bytes: encoder.encode(result) } }
 }
 
-/** The structured-envelope path: primary media + `with=@refs` form a virtual workspace. */
+/**
+ * The structured-envelope path: primary media + `with=@refs` form a virtual workspace.
+ *
+ * @param ctx - Primary media and optional references forming the workspace.
+ * @param patch - Structured patch envelope to apply.
+ * @returns The remaining patched workspace files as media.
+ */
 const applyStructuredPatch = async (
   ctx: Parameters<StepImpl>[0],
   patch: string

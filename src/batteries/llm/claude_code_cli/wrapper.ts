@@ -125,14 +125,25 @@ const stopStdinReader = (): void => {
 
 // ─── argv construction (Decision F0) ───────────────────────────────────────
 
-/** Validate one `extraArgs` entry has already been checked by the adapter; convert it to argv tokens. */
+/**
+ * Convert an adapter-validated `extraArgs` entry to argv tokens.
+ *
+ * @param entry - Validated extra flag and optional values.
+ * @returns Argument tokens for the flag and its values.
+ */
 const extraArgToArgv = (entry: ClaudeCodeCliExtraArg): string[] => {
   if (entry.value === undefined) return [entry.flag]
   if (Array.isArray(entry.value)) return [entry.flag, ...entry.value]
   return [entry.flag, entry.value]
 }
 
-/** Build the complete, authoritative argv for the `claude` grandchild. */
+/**
+ * Build the complete, authoritative argv for the `claude` grandchild.
+ *
+ * @param cmd - Run command containing prompt and CLI options.
+ * @param bridgeUrl - URL of the MCP tool bridge.
+ * @returns Argument tokens for the Claude process.
+ */
 const buildClaudeArgv = (cmd: WrapperRunCommand, bridgeUrl: string): string[] => {
   const args: string[] = [
     '--bare',
@@ -188,7 +199,12 @@ const buildClaudeArgv = (cmd: WrapperRunCommand, bridgeUrl: string): string[] =>
   return args
 }
 
-/** Build the grandchild's env: start from the ambient env, then explicitly delete-then-set every credential/behavior variable this command controls. */
+/**
+ * Build the grandchild's env, replacing credential and behavior variables controlled by the command.
+ *
+ * @param cmd - Run command containing authentication and behavior settings.
+ * @returns The environment to pass to the Claude process.
+ */
 const buildClaudeEnv = (cmd: WrapperRunCommand): Record<string, string | undefined> => {
   const env: Record<string, string | undefined> = { ...process.env }
   // issue #42 defect #3: `ELECTRON_RUN_AS_NODE` in THIS wrapper's own env may have been injected
@@ -246,7 +262,11 @@ const main = async (): Promise<void> => {
   let shuttingDown = false
   let sawResult = false
 
-  /** Kill the grandchild's entire detached process group. POSIX only (enforced by the adapter's own options validation before this wrapper is ever spawned). */
+  /**
+   * Kill the grandchild's entire detached process group. POSIX only.
+   *
+   * @param signal - Signal to send to the process group.
+   */
   const killGrandchildGroup = (signal: NodeJS.Signals): void => {
     if (!grandchild || grandchild.pid === undefined || grandchild.exitCode !== null) return
     try {
@@ -256,7 +276,11 @@ const main = async (): Promise<void> => {
     }
   }
 
-  /** Await the grandchild's actual exit for a bounded period; fall through to a process-group kill if it hasn't exited in time. */
+  /**
+   * Await the grandchild's exit, then signal its process group if the grace period expires.
+   *
+   * @param graceMs - Maximum time to wait for exit in milliseconds.
+   */
   const waitForGrandchildExit = async (graceMs: number): Promise<void> => {
     if (!grandchild || grandchild.exitCode !== null || grandchild.signalCode !== null) return
     const exited = await new Promise<boolean>((resolve) => {
@@ -277,6 +301,8 @@ const main = async (): Promise<void> => {
    * (which tears down any open SSE stream), THEN close the HTTP listener (now genuinely
    * unblocked), THEN bound-wait/kill the grandchild, THEN flush `shutdown_complete`, THEN stop the
    * stdin reader.
+   *
+   * @param disposeGraceMs - Maximum time to wait for the grandchild to exit.
    */
   const runShutdownSequence = async (disposeGraceMs: number): Promise<void> => {
     bridge?.rejectPending('The Claude Code CLI wrapper is shutting down.')

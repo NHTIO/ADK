@@ -21,7 +21,13 @@ export type SpawnIsolatedWorkerOptions = IsolatedServiceOptions &
     | { spawn: WorkerResolver; modulePath?: never; workerOptions?: never }
   )
 
-/** Build a worker_threads transport. Synchronous callbacks require SharedArrayBuffer. */
+/**
+ * Build a worker_threads transport. Synchronous callbacks require SharedArrayBuffer.
+ *
+ * @param spec - Service spec passed to a custom worker resolver.
+ * @param options - Worker module or resolver and host settings.
+ * @returns A transport that spawns and monitors worker threads.
+ */
 export const createWorkerThreadsTransport = <S extends IsolatedServiceSpec>(
   spec: S,
   options: SpawnIsolatedWorkerOptions
@@ -89,7 +95,13 @@ export const createWorkerThreadsTransport = <S extends IsolatedServiceSpec>(
   }
 }
 
-/** Create an isolated service backed by a fresh worker thread. */
+/**
+ * Create an isolated service backed by a fresh worker thread.
+ *
+ * @param spec - Service spec describing the worker facade.
+ * @param options - Worker creation and host settings.
+ * @returns An isolated service backed by a worker thread.
+ */
 export const spawnIsolatedWorker = <S extends IsolatedServiceSpec>(
   spec: S,
   options: SpawnIsolatedWorkerOptions

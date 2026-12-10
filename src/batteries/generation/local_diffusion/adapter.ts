@@ -41,7 +41,12 @@ type Deferred<T> = { promise: Promise<T>; resolve(value: T): void; reject(error:
 /** How a request ended, so {@link LocalDiffusionGenerationAdapter} settles it exactly once. */
 type Outcome = { kind: 'success' } | { kind: 'error'; error: unknown } | { kind: 'aborted' }
 
-/** The rejection error for a non-success outcome (an aborted outcome maps to the typed abort error). */
+/**
+ * The rejection error for a non-success outcome (an aborted outcome maps to the typed abort error).
+ *
+ * @param outcome - Terminal failure or abort outcome.
+ * @returns The error used to reject the caller.
+ */
 const outcomeError = (outcome: Exclude<Outcome, { kind: 'success' }>): unknown =>
   outcome.kind === 'aborted' ? new E_LOCAL_DIFFUSION_ABORTED() : outcome.error
 
@@ -82,6 +87,11 @@ const deferred = <T>(): Deferred<T> => {
 /**
  * Whether `candidate` resolves to a location strictly inside `dir` — real containment (resolves `..`
  * and rejects sibling-prefix escapes like `/output2`), not a raw string `startsWith`.
+ *
+ * @param dir - Resolved output directory.
+ * @param candidate - Resolved path to check.
+ * @param sep - Platform path separator.
+ * @returns Whether the candidate is the directory or lies beneath it.
  */
 const isContained = (dir: string, candidate: string, sep: string): boolean => {
   const base = dir.endsWith(sep) ? dir.slice(0, -sep.length) : dir
@@ -105,22 +115,38 @@ export class LocalDiffusionGenerationAdapter {
     fn: (...args: any[]) => void
   }> = []
 
-  /** Whether the current host exposes Node's process runtime. */
+  /**
+   * Whether the current host exposes Node's process runtime.
+   *
+   * @returns Whether Node's process version is available.
+   */
   public static isAvailable(): boolean {
     return typeof process !== 'undefined' && Boolean(process.versions?.node)
   }
 
-  /** Construct and validate an adapter. */
+  /**
+   * Construct and validate an adapter.
+   *
+   * @param options - Untrusted subprocess and generation configuration.
+   */
   constructor(options: unknown) {
     this.#options = validateOptions(options)
   }
 
-  /** Whether this instance can run, honoring its injected probe. */
+  /**
+   * Whether this instance can run, honoring its injected probe.
+   *
+   * @returns Whether the configured availability probe permits execution.
+   */
   public isAvailable(): boolean {
     return (this.#options.isAvailable ?? LocalDiffusionGenerationAdapter.isAvailable)()
   }
 
-  /** Start the backend and wait for its ready event. */
+  /**
+   * Start the backend and wait for its ready event.
+   *
+   * @returns A promise resolving when the backend is ready.
+   */
   public async preload(): Promise<void> {
     this.#assertLive()
     if (this.#state === 'ready' || this.#state === 'running' || this.#state === 'stopping') return
@@ -146,7 +172,11 @@ export class LocalDiffusionGenerationAdapter {
     this.#state = 'idle'
   }
 
-  /** Gracefully stop the backend, then force terminate it. Terminal and idempotent. */
+  /**
+   * Gracefully stop the backend, then force terminate it. Terminal and idempotent.
+   *
+   * @returns A promise resolving when backend teardown completes.
+   */
   public dispose(): Promise<void> {
     if (this.#disposePromise) return this.#disposePromise
     this.#disposePromise = this.#dispose()
@@ -184,7 +214,13 @@ export class LocalDiffusionGenerationAdapter {
     await this.dispose()
   }
 
-  /** Generate images from text. */
+  /**
+   * Generate images from text.
+   *
+   * @param prompt - Text describing the requested images.
+   * @param opts - Per-call generation and cancellation options.
+   * @returns The generated image outputs.
+   */
   public async generate(
     prompt: string,
     opts?: LocalDiffusionCallOptions
@@ -192,7 +228,14 @@ export class LocalDiffusionGenerationAdapter {
     return this.#call('generate', prompt, undefined, opts)
   }
 
-  /** Edit images with text guidance. */
+  /**
+   * Edit images with text guidance.
+   *
+   * @param inputs - Source image or images to edit.
+   * @param prompt - Text describing the desired edit.
+   * @param opts - Per-call generation and cancellation options.
+   * @returns The edited image outputs.
+   */
   public async edit(
     inputs: GenerationImageInput | GenerationImageInput[],
     prompt: string,
@@ -225,6 +268,9 @@ export class LocalDiffusionGenerationAdapter {
    * outcome (which settles once its pending reads drain), and drop cached handles. Kills the child
    * unless `kill` is false — `dispose()` defers the kill until after its graceful-shutdown wait.
    * Leaves `#state` for the caller to set (`idle` for reset, `disposed` for dispose).
+   *
+   * @param error - Error used to reject outstanding work.
+   * @param kill - Whether to terminate the subprocess immediately.
    */
   #retire(error: unknown, kill = true): void {
     this.#epoch += 1
@@ -419,7 +465,11 @@ export class LocalDiffusionGenerationAdapter {
     }
   }
 
-  /** Settle `request` once its recorded terminal outcome is set AND all image reads have drained. */
+  /**
+   * Settle `request` once its recorded terminal outcome is set AND all image reads have drained.
+   *
+   * @param request - In-flight request to check for settlement.
+   */
   #maybeSettle(request: RequestState): void {
     if (request.outcome && request.pending === 0) this.#settle(request, request.outcome)
   }
@@ -465,6 +515,9 @@ export class LocalDiffusionGenerationAdapter {
    * realpath-based: a symlink placed inside `outputDir` that points elsewhere is NOT followed-and-checked
    * — this cleanup trusts that the consumer's own `outputDir` does not contain adversarial symlinks.
    * Cleanup failure is diagnostic-only and never fails the generation.
+   *
+   * @param fs - Filesystem used to remove the result.
+   * @param filePath - Backend-provided result path to check and remove.
    */
   async #cleanupPath(fs: DiffusionFsLike, filePath: string): Promise<void> {
     const outputDir = this.#options.outputDir
@@ -578,6 +631,9 @@ export class LocalDiffusionGenerationAdapter {
    * Begin a best-effort stop of `request` (abort or request-timeout): reject the caller now with the
    * terminal `outcome`, but HOLD the single-flight slot in `stopping` (writing advisory `__stop__`)
    * until the cancelled rid's terminal frame arrives OR `abortGraceMs` elapses → kill + respawn.
+   *
+   * @param request - Current request being stopped.
+   * @param outcome - Abort or timeout outcome used to reject the caller.
    */
   #beginStop(request: RequestState, outcome: Exclude<Outcome, { kind: 'success' }>): void {
     if (this.#request !== request || this.#state !== 'running') return
@@ -606,6 +662,9 @@ export class LocalDiffusionGenerationAdapter {
    * is still the current request), settle the caller's promise if not already done, and emit exactly
    * ONE terminal lifecycle event. Idempotent — a second call (e.g. a drained pending read after an
    * earlier retirement) is a no-op, so no duplicate lifecycle/promise settlement can occur.
+   *
+   * @param request - Request whose resources and promise must be settled.
+   * @param outcome - Terminal result to report to the caller and lifecycle hooks.
    */
   #settle(request: RequestState, outcome: Outcome): void {
     if (request.terminated) return

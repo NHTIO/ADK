@@ -75,6 +75,8 @@ export class InMemoryPlanStore implements PlanStore {
    *
    * @param planId - The id of the new plan.
    * @param meta - Optional label and instantiation lineage to attach.
+   * @param meta.label - Human-readable plan label.
+   * @param meta.provenance - Template lineage to persist.
    * @returns A success result carrying the new plan's revision and digest, or `duplicate_id` if
    *   the id is already taken.
    */
@@ -221,6 +223,8 @@ export class InMemoryPlanStore implements PlanStore {
    *
    * @param planId - The plan to read from.
    * @param opts - Optional filtering options.
+   * @param opts.sinceLamport - Exclude operations at or before this clock.
+   * @param opts.throughRevision - Limit reads to this revision prefix.
    * @returns The matching ops.
    */
   async readOps(
@@ -289,6 +293,7 @@ export class InMemoryPlanStore implements PlanStore {
    * List plans, optionally filtered by lifecycle state.
    *
    * @param filter - Optional state filter.
+   * @param filter.state - Lifecycle state to include.
    * @returns A summary of each matching plan.
    */
   async list(filter?: { state?: PlanState }): Promise<PlanSummary[]> {

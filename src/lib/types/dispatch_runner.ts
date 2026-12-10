@@ -63,6 +63,7 @@ export interface DispatchExecutorHelpers {
    *
    * @param id - Stable identifier for this message stream.
    * @param deltaText - The new chunk to append.
+   * @param opts - Stream completion options.
    * @param opts.isComplete - When true, this is the final chunk for `id`.
    */
   reportMessage(id: string, deltaText: string, opts?: { isComplete?: boolean }): void
@@ -77,6 +78,7 @@ export interface DispatchExecutorHelpers {
    *
    * @param id - Stable identifier for this thought stream.
    * @param deltaText - The new chunk to append.
+   * @param opts - Stream completion options.
    * @param opts.isComplete - When true, this is the final chunk for `id`.
    */
   reportThought(id: string, deltaText: string, opts?: { isComplete?: boolean }): void
@@ -95,6 +97,11 @@ export interface DispatchExecutorHelpers {
    *
    * @param id - Stable identifier for this tool call (correlates request with result).
    * @param partial - Fields to merge into the tool call state.
+   * @param partial.tool - Name of the requested tool.
+   * @param partial.args - Arguments supplied to the tool.
+   * @param partial.results - Results returned by the tool.
+   * @param partial.isError - Whether the call failed.
+   * @param partial.isComplete - Whether this update seals the call.
    */
   reportToolCall(
     id: string,

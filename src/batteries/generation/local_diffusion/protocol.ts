@@ -174,6 +174,9 @@ const validRid = (value: string | undefined): number | undefined => {
  * coercion hole (a blank progress field would otherwise be accepted as zero) AND the negative-signed
  * `-0` spelling, which contradicts the non-negative wire representation. Scientific/hex notation is
  * likewise rejected; only plain decimals (optionally `+`-signed) are accepted.
+ *
+ * @param value - Wire token to parse as progress.
+ * @returns The normalized progress, or undefined for an invalid token.
  */
 const parseUnitInterval = (value: string | undefined): number | undefined => {
   if (value === undefined) return undefined
@@ -192,6 +195,9 @@ const json = (raw: string): unknown => JSON.parse(raw) as unknown
  * a `TypeError` (terra v2 #5 / v3 #5). A hostile accessor/proxy that throws on read is caught by the
  * top-level `try/catch` in {@link parseFrame} — this guard is the fast structural gate, the wrapper is
  * the belt.
+ *
+ * @param config - Runtime protocol configuration to inspect.
+ * @returns Whether all required event tags are strings.
  */
 const isUsableConfig = (config: ProtocolConfig): boolean => {
   if (!isObject(config) || typeof config.eventPrefix !== 'string' || !isObject(config.events)) {
@@ -303,20 +309,36 @@ const parseFrameChecked = (line: string, config: ProtocolConfig): ParsedFrame =>
   return { kind: 'unknown', raw }
 }
 
-/** Assert a request id satisfies the parser's rid contract (a non-negative safe integer). */
+/**
+ * Assert a request id satisfies the parser's rid contract (a non-negative safe integer).
+ *
+ * @param rid - Request identifier to validate.
+ */
 const assertRid = (rid: number): void => {
   if (!Number.isSafeInteger(rid) || rid < 0)
     throw new RangeError(`request id must be a non-negative safe integer, received ${String(rid)}`)
 }
 
-/** Serialize command arguments, rejecting values JSON cannot represent (which would emit `undefined`). */
+/**
+ * Serialize command arguments, rejecting values JSON cannot represent (which would emit `undefined`).
+ *
+ * @param args - Command payload to serialize.
+ * @returns The JSON-encoded command payload.
+ */
 const encodeArgs = (args: Record<string, unknown>): string => {
   const encoded = JSON.stringify(args)
   if (encoded === undefined) throw new TypeError('command arguments must be JSON-serializable')
   return encoded
 }
 
-/** Build a generate command frame, including its terminating newline. */
+/**
+ * Build a generate command frame, including its terminating newline.
+ *
+ * @param rid - Request identifier for the generation.
+ * @param args - Generation arguments to encode as JSON.
+ * @param config - Protocol command and operation tags.
+ * @returns The newline-terminated command frame.
+ */
 export const buildGenerateCommand = (
   rid: number,
   args: Record<string, unknown>,
@@ -325,7 +347,14 @@ export const buildGenerateCommand = (
   assertRid(rid)
   return `${config.commandPrefix} ${config.ops.generate} ${rid} ${encodeArgs(args)}\n`
 }
-/** Build an edit command frame, including its terminating newline. */
+/**
+ * Build an edit command frame, including its terminating newline.
+ *
+ * @param rid - Request identifier for the edit.
+ * @param args - Edit arguments to encode as JSON.
+ * @param config - Protocol command and operation tags.
+ * @returns The newline-terminated command frame.
+ */
 export const buildEditCommand = (
   rid: number,
   args: Record<string, unknown>,
@@ -334,7 +363,13 @@ export const buildEditCommand = (
   assertRid(rid)
   return `${config.commandPrefix} ${config.ops.edit} ${rid} ${encodeArgs(args)}\n`
 }
-/** Build a best-effort stop command frame, including its terminating newline. */
+/**
+ * Build a best-effort stop command frame, including its terminating newline.
+ *
+ * @param rid - Request identifier to stop.
+ * @param config - Protocol command and control tags.
+ * @returns The newline-terminated stop frame.
+ */
 export const buildStopCommand = (
   rid: number,
   config: ProtocolConfig = DEFAULT_PROTOCOL
@@ -342,7 +377,12 @@ export const buildStopCommand = (
   assertRid(rid)
   return `${config.commandPrefix} ${config.control.stop} ${rid}\n`
 }
-/** Build a backend shutdown command frame, including its terminating newline. */
+/**
+ * Build a backend shutdown command frame, including its terminating newline.
+ *
+ * @param config - Protocol command and control tags.
+ * @returns The newline-terminated shutdown frame.
+ */
 export const buildShutdownCommand = (config: ProtocolConfig = DEFAULT_PROTOCOL): string =>
   `${config.commandPrefix} ${config.control.shutdown}\n`
 
@@ -361,6 +401,11 @@ const CR = 0x0d
  * count, and concatenated exactly once when the line's terminator arrives — so many small fragments of
  * one line cost O(line length) total, not O(line length²) (terra v2 #4).
  *
+ * @param opts - Reader callback, protocol tags, and line size limit.
+ * @param opts.onFrame - Receives each parsed or malformed frame.
+ * @param opts.config - Optional protocol tags used to parse lines.
+ * @param opts.maxLineBytes - Maximum retained bytes per physical line.
+ * @returns A reader accepting byte chunks and an end-of-stream notification.
  * @throws RangeError if `maxLineBytes` is provided but is not a positive, finite, safe integer — an
  *   unvalidated `Infinity`/`NaN`/negative would silently defeat the bounded-memory guarantee (terra v2 #3).
  */
@@ -389,7 +434,14 @@ export const createFrameReader = (opts: {
     pending = 0
   }
 
-  /** Assemble the retained segments plus `chunk[start..end]` into one contiguous line buffer. */
+  /**
+   * Assemble the retained segments plus `chunk[start..end]` into one contiguous line buffer.
+   *
+   * @param chunk - Current input chunk containing the line tail.
+   * @param start - Inclusive offset of the tail in the chunk.
+   * @param end - Exclusive offset of the tail in the chunk.
+   * @returns The contiguous bytes of the complete line.
+   */
   const assemble = (chunk: Uint8Array, start: number, end: number): Uint8Array => {
     const tail = end - start
     if (segments.length === 0) return chunk.subarray(start, end)

@@ -9,6 +9,8 @@
 import type { OrderingProfile } from '../types'
 
 /**
+ * Creates a profile checking the inline tool-call role tag.
+ * @returns The configured role-remapping profile.
  * @param payloadField - Dot-path resolved INSIDE `ToolCall.payload` (so `'roleTag'` reads
  *   `payload.roleTag`). Must not re-state the `payload` prefix.
  * @param variant - The tag value this profile requires.

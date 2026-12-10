@@ -49,7 +49,12 @@ const opArgs = (args: Record<string, unknown>): Record<string, unknown> => {
   return Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined))
 }
 
-/** Forge model-facing tools over a configured development pipeline. */
+/**
+ * Forge model-facing tools over a configured development pipeline.
+ * @param pipeline - Validated pipeline that acquires files and runs selected operations.
+ * @param options - Chooses composite or granular tools and optional naming overrides.
+ * @returns Tool map exposing the selected development workflow surface.
+ */
 export const forgeDevTools = (
   pipeline: DevPipeline,
   options: ForgeDevToolsOptions

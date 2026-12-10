@@ -71,7 +71,7 @@ export type ToolHandler = (
 /**
  * Plain input object supplied to {@link Tool} at construction time.
  *
- * @typeParam A - The {@link @nhtio/adk!SpooledArtifact} subtype used to wrap this tool's results when
+ * @template A - The {@link @nhtio/adk!SpooledArtifact} subtype used to wrap this tool's results when
  *   the consumer assembles a `ToolCall.results` field. Defaults to {@link @nhtio/adk!SpooledArtifact}
  *   (plain text). Tools producing JSON output should set this to `SpooledJsonArtifact`; tools
  *   producing markdown should set it to `SpooledMarkdownArtifact`; consumers can also pass a
@@ -185,7 +185,7 @@ const rawToolSchema = validator.object<RawTool>({
  * description, input schema, execution handler, and the {@link @nhtio/adk!SpooledArtifact} subclass that
  * wraps its serialised output.
  *
- * @typeParam A - The {@link @nhtio/adk!SpooledArtifact} subtype this tool's results should be wrapped in.
+ * @template A - The {@link @nhtio/adk!SpooledArtifact} subtype this tool's results should be wrapped in.
  *   Defaults to {@link @nhtio/adk!SpooledArtifact}.
  *
  * @remarks
@@ -252,6 +252,8 @@ export class Tool<A extends SpooledArtifact = SpooledArtifact> {
   #onCollision: 'throw' | 'replace' | 'keep'
 
   /**
+   * Creates a validated tool definition and its execution binding.
+   *
    * @param raw - The raw tool input validated against `rawToolSchema`.
    * @throws {@link @nhtio/adk!E_INVALID_INITIAL_TOOL_VALUE} when `raw` does not satisfy the schema.
    */

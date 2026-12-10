@@ -61,6 +61,9 @@ const lanceMetric = (metric: DistanceMetric): string =>
 // LanceDB SQL string literal (single-quoted, escape embedded quotes).
 const lit = (value: string): string => `'${value.replace(/'/g, "''")}'`
 
+/**
+ * Embedded LanceDB vector store using a Lance table per collection and merge-insert upserts.
+ */
 export class LanceDBVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -81,7 +84,10 @@ export class LanceDBVectorStore extends BaseVectorStore {
     return this.options as LanceDBVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

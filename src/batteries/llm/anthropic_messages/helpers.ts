@@ -90,7 +90,14 @@ import type {
   AnthropicMessageParam,
 } from './types'
 
-/** Converts ADK tools to Anthropic's flat custom-tool definition. */
+/**
+ * Converts ADK tools to Anthropic's flat custom-tool definition.
+ *
+ * @param tools - Tools to expose to the model.
+ * @param deps - Schema conversion dependency.
+ * @param deps.descriptionToChatCompletionsJsonSchema - Converter for tool input descriptions.
+ * @returns Anthropic tool definitions with input schemas.
+ */
 export const anthropicToolsFromTools = (
   tools: ReadonlyArray<Tool | ArtifactTool>,
   deps: { descriptionToChatCompletionsJsonSchema: (d: unknown) => JsonSchema }
@@ -181,7 +188,17 @@ const fallbackMedia = async (input: {
   return [{ type: 'text', text: `${marker(media)}\n${text}` }]
 }
 
-/** Renders image, document, and policy-routed unsupported media blocks. */
+/**
+ * Renders image, document, and policy-routed unsupported media blocks.
+ *
+ * @param input - Media and fallback rendering dependencies.
+ * @param input.media - Media to render.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported media.
+ * @param input.renderUntrustedContent - Untrusted fallback envelope renderer.
+ * @param input.renderTrustedContent - Trusted fallback envelope renderer.
+ * @param input.warn - Optional warning callback.
+ * @returns Anthropic content blocks for the media or its fallback.
+ */
 export const renderAnthropicMediaBlocks = async (input: {
   media: Media
   unsupportedMediaPolicy: UnsupportedMediaPolicy
@@ -230,7 +247,22 @@ export const renderAnthropicMediaBlocks = async (input: {
 /** Default Anthropic media renderer. */
 export const defaultRenderAnthropicMediaBlocks = renderAnthropicMediaBlocks
 
-/** Renders a tool result as Anthropic tool-result content, preserving media blocks. */
+/**
+ * Renders a tool result as Anthropic tool-result content, preserving media blocks.
+ *
+ * @param input - Tool call result and rendering dependencies.
+ * @param input.toolCall - Call whose identifier associates the response with its tool use.
+ * @param input.results - Result content, media, or artifacts to render.
+ * @param input.tool - Resolved tool whose trust flag selects the envelope.
+ * @param input.renderUntrustedContent - Renderer for untrusted results.
+ * @param input.renderTrustedContent - Renderer for trusted results.
+ * @param input.renderAnthropicMediaBlocks - Renderer for media result blocks.
+ * @param input.renderArtifactHandleBody - Optional renderer for non-inlined artifacts.
+ * @param input.renderRetrievableHandleBody - Optional retrieved artifact handle renderer.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported media.
+ * @param input.warn - Optional warning callback.
+ * @returns An Anthropic tool-result block.
+ */
 export const renderAnthropicToolCallResult = async (input: {
   toolCall: ToolCall
   results: Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[]
@@ -333,7 +365,30 @@ export const renderAnthropicToolCallResult = async (input: {
 /** Default Anthropic tool-result renderer. */
 export const defaultRenderAnthropicToolCallResult = renderAnthropicToolCallResult
 
-/** Renders system buckets as separate text blocks and places up to three cache breakpoints. */
+/**
+ * Renders system buckets as separate text blocks and places up to three cache breakpoints.
+ *
+ * @param input - Prompt buckets, caching options, and renderers.
+ * @param input.systemPrompt - Base system prompt.
+ * @param input.standingInstructions - Developer instruction bucket.
+ * @param input.memories - Memory bucket.
+ * @param input.retrievables - Retrieved record bucket.
+ * @param input.bucketOrder - Ordering of system and timeline buckets.
+ * @param input.cacheBreakpoints - Cache breakpoint placement policy.
+ * @param input.cacheTtl - Optional cache lifetime.
+ * @param input.renderStandingInstructions - Developer instruction renderer.
+ * @param input.renderMemories - Memory renderer.
+ * @param input.renderRetrievables - Retrieved-record orchestrator.
+ * @param input.renderRetrievableSafetyDirective - Data-only directive renderer.
+ * @param input.renderFirstPartyRetrievables - First-party record renderer.
+ * @param input.renderThirdPartyPublicRetrievables - Public third-party record renderer.
+ * @param input.renderThirdPartyPrivateRetrievables - Private third-party record renderer.
+ * @param input.renderRetrievableHandleBody - Optional retrieved artifact handle renderer.
+ * @param input.renderUntrustedContent - Untrusted content envelope renderer.
+ * @param input.renderCtx - Context for dynamic prompt rendering.
+ * @param input.warn - Optional warning callback.
+ * @returns System text blocks with applicable cache controls.
+ */
 export const renderAnthropicSegmentedSystemPrompt = async (input: {
   systemPrompt: Tokenizable
   standingInstructions: Iterable<Tokenizable>
@@ -415,6 +470,16 @@ export const defaultRenderAnthropicSegmentedSystemPrompt = renderAnthropicSegmen
  * prefix object and delegates the canonicalisation + hashing to the shared, wire-agnostic
  * {@link canonicalFingerprint} primitive: object keys are recursively sorted; array order and block
  * boundaries are preserved.
+ *
+ * @param input - Assembled request prefix to fingerprint.
+ * @param input.model - Model identifier included in the prefix.
+ * @param input.system - Resolved system content.
+ * @param input.tools - Tool definitions in the prefix.
+ * @param input.messages - Messages in the prefix.
+ * @param input.throughBlock - Optional exclusive content boundary within a message.
+ * @param input.throughBlock.messageIndex - Index of the boundary message.
+ * @param input.throughBlock.contentIndex - Index of the first excluded content block.
+ * @returns The canonical SHA-256 prefix fingerprint.
  */
 export const fingerprintAnthropicMessagesPrefix = async (input: {
   model: string
@@ -441,7 +506,17 @@ export const fingerprintAnthropicMessagesPrefix = async (input: {
   })
 }
 
-/** Converts an eligible stored Anthropic thinking payload into byte-exact wire blocks. */
+/**
+ * Converts an eligible stored Anthropic thinking payload into byte-exact wire blocks.
+ *
+ * @param input - Thought and replay validation context.
+ * @param input.thought - Stored thought containing the opaque payload.
+ * @param input.model - Model associated with the replay request.
+ * @param input.prefixFingerprint - Fingerprint of the current request prefix.
+ * @param input.replayCompatibility - Supported reasoning payload tags.
+ * @param input.warn - Optional callback for stale signatures.
+ * @returns Replayable thinking blocks, or an empty list when ineligible.
+ */
 export const renderAnthropicThinkingBlocks = (input: {
   thought: Thought
   model: string
@@ -474,7 +549,17 @@ export const renderAnthropicThinkingBlocks = (input: {
 /** Default thinking replay renderer. */
 export const defaultRenderAnthropicThinkingBlocks = renderAnthropicThinkingBlocks
 
-/** Renders one ADK timeline message using an identity-bearing content envelope. */
+/**
+ * Renders one ADK timeline message using an identity-bearing content envelope.
+ *
+ * @param input - Timeline message and rendering options.
+ * @param input.message - Message and attachments to render.
+ * @param input.selfIdentity - Identity used to distinguish peer output.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported attachments.
+ * @param input.renderAnthropicMediaBlocks - Attachment renderer.
+ * @param input.warn - Optional warning callback.
+ * @returns The Anthropic message, or null when it has no content.
+ */
 export const renderAnthropicTimelineMessage = async (input: {
   message: Message
   selfIdentity: string
@@ -514,7 +599,12 @@ export const renderAnthropicTimelineMessage = async (input: {
 /** Default timeline renderer. */
 export const defaultRenderAnthropicTimelineMessage = renderAnthropicTimelineMessage
 
-/** Assembles Anthropic system content, messages, tools, and safely replayable thinking. */
+/**
+ * Assembles Anthropic system content, messages, tools, and safely replayable thinking.
+ *
+ * @param input - Dispatch history, options, and rendering dependencies.
+ * @returns The assembled Anthropic history and request components.
+ */
 export const buildAnthropicMessagesHistory = async (
   input: Parameters<AnthropicMessagesHelpers['buildAnthropicMessagesHistory']>[0]
 ): Promise<Awaited<ReturnType<AnthropicMessagesHelpers['buildAnthropicMessagesHistory']>>> => {

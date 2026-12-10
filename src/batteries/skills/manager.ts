@@ -80,6 +80,9 @@ const bodyText = async (stream: ReadableStream<Uint8Array>): Promise<string> => 
 /**
  * Create a skills manager. Construct one manager per conversation/session, alongside its runner;
  * share source objects when discovery caching is desired, but never share loaded manager state.
+ * @param config - Sources, execution gates, and optional isolation/script integrations.
+ * @returns Initialized manager with the discovered skill catalog.
+ * @throws {@link E_INVALID_SKILLS_CONFIG} when configuration or source resolution is invalid.
  */
 export const createSkillManager = async (config: SkillManagerConfig): Promise<SkillManager> => {
   if (!config || !Array.isArray(config.sources) || typeof config.gate !== 'function') {
@@ -280,6 +283,10 @@ export const createSkillManager = async (config: SkillManagerConfig): Promise<Sk
    * the caller's swap block — either change would reintroduce the incoherent-on-failure state this
    * design exists to prevent. Covered by the "preserves old state on failure" case in
    * `tests/unit/batteries/skills/concurrency.cross.spec.ts`.
+   * @param id - Skill identifier to prepare for loading or replacement.
+   * @param ctx - Dispatch context whose registry will receive the prepared skill.
+   * @param replacing - Existing record being replaced during an update, when applicable.
+   * @returns Fully prepared record and the corresponding load result.
    */
   const prepareLocked = async (
     id: string,

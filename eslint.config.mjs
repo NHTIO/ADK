@@ -20,6 +20,38 @@ export default [
     ],
   }),
   {
+    files: ['**/*.{ts,tsx,mts,js,mjs,vue}'],
+    rules: {
+      'jsdoc/check-tag-names': [
+        'error',
+        { definedTags: ['typeParam', 'defaultValue', 'warning', 'danger', 'vitest-environment'] },
+      ],
+    },
+  },
+  {
+    // Test and tooling helpers aren't public API; src keeps the strict rules.
+    files: [
+      'tests/**',
+      'docs/.vitepress/**',
+      'bin/**',
+      'research/**',
+      'eslint-rules/**',
+      '*.config.mts',
+      '*.config.ts',
+    ],
+    rules: {
+      'jsdoc/require-param': 'off',
+      'jsdoc/require-returns': 'off',
+      'jsdoc/require-jsdoc': 'off',
+      'jsdoc/require-description': 'off',
+    },
+  },
+  {
+    // Docs-site components, not library code; SFCs stay the authoring format there.
+    files: ['docs/.vitepress/**/*.vue'],
+    rules: { '@nht/prefer-programmatic-components': 'off' },
+  },
+  {
     plugins: { adk },
   },
   {

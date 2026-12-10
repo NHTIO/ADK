@@ -92,6 +92,10 @@ export const sandboxSearchSchema = validator
     return helpers.error('any.invalid')
   })
 
-/** Structural guard. */
+/**
+ * Structural guard.
+ * @param value - Candidate search adapter checked for content and path search methods.
+ * @returns Whether both search methods are callable.
+ */
 export const implementsSandboxSearch = (value: unknown): value is SandboxSearch =>
   passesSchema(sandboxSearchSchema, value)

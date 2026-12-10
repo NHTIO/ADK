@@ -107,6 +107,7 @@ export class SpooledXmlArtifact extends SpooledArtifact {
   #ignoreAttributes: boolean
 
   /**
+   * Creates an XML artifact with the selected parser configuration.
    * @param reader - The backing store to read from.
    * @param options - Optional parser configuration.
    * @param options.attributeNamePrefix - Prefix for attribute keys (default: '_'). Set to '@_'
@@ -424,6 +425,8 @@ export class SpooledXmlArtifact extends SpooledArtifact {
    * Standard subclass extension pattern: call `SpooledArtifact.forgeTools(ctx)` to produce
    * the base seven `artifact_*` tools narrowed to any `SpooledArtifact` in the turn, then
    * register one `ArtifactTool` per XML-specific descriptor narrowed to XML artifacts.
+   * @param ctx - Dispatch context containing artifacts to query.
+   * @returns Registry of applicable base and XML query tools.
    */
   public static override forgeTools(ctx: DispatchContext): ToolRegistry {
     const registry = SpooledArtifact.forgeTools(ctx)

@@ -64,6 +64,8 @@ export class ToolRegistry {
   }
 
   /**
+   * Creates a registry populated with the supplied tools.
+   *
    * @param tools - Optional initial tools. Insertion order is preserved. Duplicate names throw
    *   {@link @nhtio/adk!E_TOOL_ALREADY_REGISTERED} — ensure each tool has a unique name.
    * @throws {@link @nhtio/adk!E_TOOL_ALREADY_REGISTERED} when two tools in `tools` share a name.
@@ -110,6 +112,7 @@ export class ToolRegistry {
    * Returns the tool registered under `name`, or `undefined` if not present.
    *
    * @param name - The tool name to look up.
+   * @returns The registered tool, or `undefined` if absent.
    */
   get(name: string): Tool | undefined {
     return this.#tools.get(name)
@@ -119,6 +122,7 @@ export class ToolRegistry {
    * Returns `true` if a tool with the given name is registered.
    *
    * @param name - The tool name to test.
+   * @returns Whether a tool with that name is registered.
    */
   has(name: string): boolean {
     return this.#tools.has(name)
@@ -132,6 +136,8 @@ export class ToolRegistry {
    * {@link hidden} to get only hidden tools.
    *
    * Since {@link @nhtio/adk!Tool} instances are immutable, no deep-cloning is needed.
+   *
+   * @returns All registered tools in insertion order.
    */
   all(): Tool[] {
     return Array.from(this.#tools.values())
@@ -144,6 +150,8 @@ export class ToolRegistry {
    * This is the accessor LLM batteries should use when building the tool list for the model.
    * Hidden tools are still callable (they resolve via {@link get}) but are excluded from the
    * rendered tool definitions.
+   *
+   * @returns The non-hidden tools in insertion order.
    */
   visible(): Tool[] {
     return this.all().filter((t) => !this.#hidden.has(t.name))
@@ -155,6 +163,8 @@ export class ToolRegistry {
    * @remarks
    * The converse of {@link visible}. Useful for discovery tools that enumerate all available
    * tools, and for propagating hidden state across {@link merge}.
+   *
+   * @returns The hidden tools in insertion order.
    */
   hidden(): Tool[] {
     return this.all().filter((t) => this.#hidden.has(t.name))

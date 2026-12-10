@@ -323,6 +323,10 @@ const emptyBlockState = (
  * not yet cover — never a silent fall-through. `model_context_window_exceeded` is included for
  * switch exhaustiveness only: both call sites throw/nack on that reason before this function is
  * reached, so its case body is unreachable in practice.
+ *
+ * @param helpers - Dispatch helpers providing the logging sink.
+ * @param stopReason - Vendor stop reason to classify for logging.
+ * @param stopDetails - Additional vendor details, including refusal information.
  */
 const logAnthropicStopReason = (
   helpers: DispatchExecutorHelpers,
@@ -435,6 +439,8 @@ export class AnthropicMessagesAdapter {
   readonly #baseline: AnthropicMessagesAdapterOptions
 
   /**
+   * Creates an adapter with validated baseline options.
+   *
    * @param options - Constructor-baseline options. Re-validated on every iteration after
    *   per-dispatch and per-iteration overrides are layered in.
    * @throws {@link @nhtio/adk/batteries/llm/anthropic_messages!E_INVALID_ANTHROPIC_MESSAGES_OPTIONS} when `options` does not satisfy `anthropicMessagesOptionsSchema`.
@@ -449,6 +455,7 @@ export class AnthropicMessagesAdapter {
    *
    * @param overrides - Optional executor-scope overrides. Higher precedence than the baseline,
    *   lower precedence than `ctx.stash[STASH_KEY]`.
+   * @returns An executor bound to this adapter and its overrides.
    */
   executor(overrides?: Partial<AnthropicMessagesAdapterOptions>): DispatchExecutorFn {
     const baseline = this.#baseline
@@ -1512,6 +1519,10 @@ export class AnthropicMessagesAdapter {
    * `input` accepts either a dispatch context — whose prompt is assembled with the same helpers the
    * executor uses — or a pre-built Anthropic-shaped request. Option precedence, revalidation,
    * timeout ownership, and error translation all match {@link AnthropicMessagesAdapter.executor}.
+   *
+   * @param input - Dispatch context or pre-built count-tokens request.
+   * @param overrides - Optional options layered above the adapter baseline.
+   * @returns The input token count and raw provider response.
    */
   public async countTokens(
     input: AnthropicMessagesCountTokensRequestInput | AnthropicMessagesCountTokensInput,
@@ -1522,6 +1533,9 @@ export class AnthropicMessagesAdapter {
 
   /**
    * Returns `true` when `value` is an {@link AnthropicMessagesAdapter} instance.
+   *
+   * @param value - Value to test for adapter identity.
+   * @returns Whether the value is an Anthropic Messages adapter.
    */
   public static isAnthropicMessagesAdapter(value: unknown): value is AnthropicMessagesAdapter {
     return isInstanceOf(value, 'AnthropicMessagesAdapter', AnthropicMessagesAdapter)

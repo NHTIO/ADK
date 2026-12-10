@@ -357,6 +357,8 @@ export class ToolCall {
   #completedAt: DateTime
 
   /**
+   * Creates a validated tool call record.
+   *
    * @param raw - The raw tool call input validated against `rawToolCallSchema`.
    * @throws {@link @nhtio/adk!E_INVALID_INITIAL_TOOL_CALL_VALUE} when `raw` does not satisfy the schema.
    */

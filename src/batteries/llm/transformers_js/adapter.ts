@@ -220,6 +220,9 @@ const computeChecksum = (tool: string, args: Record<string, unknown>): string =>
  * `loading` lifecycle report. The HF `progress` field is 0..100 → forwarded as `progress` 0..1, with the
  * raw payload on `raw`. The original `onInitProgress` is still called verbatim (additive). Returns the
  * original callback unchanged when no lifecycle hooks are configured (zero overhead on the text path).
+ *
+ * @param merged - Resolved adapter options and lifecycle callbacks.
+ * @returns A progress callback that also emits lifecycle events, or the original callback.
  */
 const wrapTransformersInitProgress = (
   merged: TransformersJsAdapterOptions
@@ -268,6 +271,7 @@ interface AssembledToolCall {
  * @param err - The raw thrown value from `generate()` / streamer / pipeline.
  * @param contextNote - A short human-readable budget/window note carried on the OOM error's message,
  *   shown to the user verbatim by the application layer.
+ * @returns A GPU out-of-memory exception or generic stream exception.
  */
 const toGenerationError = (
   err: unknown,
@@ -288,6 +292,9 @@ const toGenerationError = (
  * Whether the resolved device targets the WebGPU execution provider (a scalar `'webgpu'` or a
  * per-submodule record that puts the decoder on webgpu). KV-cache GPU-pinning only applies there —
  * on the wasm/cpu EP there is no `'gpu-buffer'` location and the pin would be meaningless.
+ *
+ * @param device - Resolved execution device or per-submodule device map.
+ * @returns Whether any selected device uses WebGPU.
  */
 const isWebGpuDevice = (device: TransformersJsAdapterOptions['device']): boolean => {
   if (device === undefined) return false
@@ -310,6 +317,9 @@ const isWebGpuDevice = (device: TransformersJsAdapterOptions['device']): boolean
  * moves them to `location: "gpu-buffer"` (measured). We over-specify the layer count — extra
  * `present.*` names that the model doesn't emit are simply ignored by the runtime — so we don't have to
  * read the architecture's layer count first. 96 covers every open-weight decoder we target.
+ *
+ * @param layers - Number of decoder layers to include in the map.
+ * @returns Output locations pinning each layer's key and value cache to GPU buffers.
  */
 const buildKvCacheGpuPinMap = (layers = 96): Record<string, 'gpu-buffer'> => {
   const map: Record<string, 'gpu-buffer'> = {}
@@ -330,6 +340,9 @@ const buildKvCacheGpuPinMap = (layers = 96): Record<string, 'gpu-buffer'> => {
  * `sessionOptions.preferredOutputLocation`, which always wins — we never clobber an explicit one). On a
  * non-WebGPU device the pin is skipped (no `'gpu-buffer'` location exists there). Returns `undefined`
  * when there is nothing to pass (so the loader's `...(sessionOptions ? … : {})` spread stays a no-op).
+ *
+ * @param merged - Resolved adapter options including device and pinning policy.
+ * @returns Effective ONNX session options, or undefined when none are needed.
  */
 const resolveSessionOptions = (
   merged: TransformersJsAdapterOptions
@@ -368,12 +381,16 @@ export class TransformersJsAdapter {
    * Whether this battery is available. transformers.js is environment-neutral (Node + browser), so this
    * is `true` whenever the runtime can import the peer — there is no WebGPU requirement. Static form
    * returns `true`; the instance form honours an injected `isAvailable` override.
+   *
+   * @returns Always true for the environment-neutral static probe.
    */
   public static isAvailable(): boolean {
     return true
   }
 
   /**
+   * Creates an adapter with validated baseline options.
+   *
    * @param options - Raw adapter options, validated against `transformersJsOptionsSchema`.
    * @throws {@link @nhtio/adk/batteries!E_INVALID_TRANSFORMERS_JS_OPTIONS} when `options` are invalid.
    */
@@ -382,7 +399,11 @@ export class TransformersJsAdapter {
     this.#pipeline = this.#baseline.pipeline
   }
 
-  /** Instance availability probe (honours the `isAvailable` option override). */
+  /**
+   * Instance availability probe (honours the `isAvailable` option override).
+   *
+   * @returns Whether the configured runtime is available.
+   */
   isAvailable(): boolean {
     return (this.#baseline.isAvailable ?? TransformersJsAdapter.isAvailable)()
   }
@@ -391,6 +412,7 @@ export class TransformersJsAdapter {
    * Eagerly resolve (load) the pipeline before the first dispatch.
    *
    * @param overrides - Optional option overrides applied for this load.
+   * @returns The resolved text-generation pipeline.
    */
   async preload(
     overrides?: Partial<TransformersJsAdapterOptions>
@@ -468,6 +490,9 @@ export class TransformersJsAdapter {
    * Resolve the PORTABLE generation contract (shared with LiteRT-LM) from the merged options. Canonical
    * fields win; the transformers.js-native fields ({@link TransformersJsAdapterOptions.maxNewTokens},
    * `doSample`, `multimodal`, …) are the fallback layer consulted only when the canonical one is unset.
+   *
+   * @param merged - Validated merged adapter options.
+   * @returns Resolved portable generation options.
    */
   #gen(merged: TransformersJsAdapterOptions): ResolvedGenerationOptions {
     // Native `multimodal` is `boolean | {image,audio}` → normalise to the canonical `{image,audio}` shape.
@@ -505,7 +530,12 @@ export class TransformersJsAdapter {
     )
   }
 
-  /** Normalise multimodal config to `{image,audio}` flags, or undefined when fully off. */
+  /**
+   * Normalise multimodal config to `{image,audio}` flags, or undefined when fully off.
+   *
+   * @param merged - Validated merged adapter options.
+   * @returns Enabled modality flags, or undefined when both are disabled.
+   */
   #multimodalFlags(
     merged: TransformersJsAdapterOptions
   ): { image: boolean; audio: boolean } | undefined {
@@ -513,7 +543,12 @@ export class TransformersJsAdapter {
     return multimodal.image || multimodal.audio ? multimodal : undefined
   }
 
-  /** Resolve (and cache, single-flight) the multimodal model+processor pair. */
+  /**
+   * Resolve (and cache, single-flight) the multimodal model+processor pair.
+   *
+   * @param merged - Validated options controlling engine loading.
+   * @returns The loaded multimodal model and processor.
+   */
   async #resolveMultimodalEngine(merged: TransformersJsAdapterOptions): Promise<{
     model: TransformersJsModel
     processor: TransformersJsProcessor
@@ -665,6 +700,9 @@ export class TransformersJsAdapter {
    * the shared {@link resolveGenerationOptions} from the portable contract) so the downstream `generate`
    * never falls back to the model config's own guess — the source of per-model surprises. Greedy maps to
    * `do_sample:false`; `'top-k'`/`'top-p'` map to `do_sample:true` + the matching cutoff.
+   *
+   * @param merged - Validated merged generation options.
+   * @returns Native generation keyword arguments.
    */
   #generateKwargs(merged: TransformersJsAdapterOptions): Record<string, unknown> {
     const gen = this.#gen(merged)
@@ -692,6 +730,7 @@ export class TransformersJsAdapter {
    * Produce the bound {@link DispatchExecutorFn} the `DispatchRunner` invokes.
    *
    * @param overrides - Option overrides layered above the constructor baseline (below `ctx.stash`).
+   * @returns An executor bound to the adapter and overrides.
    */
   executor(overrides?: Partial<TransformersJsAdapterOptions>): DispatchExecutorFn {
     const baseline = this.#baseline
@@ -1348,6 +1387,8 @@ export class TransformersJsAdapter {
  * generate output; walks it shallowly and disposes anything tensor-shaped. Best-effort and never
  * throws — a disposal failure must not break generation. No-op for CPU/WASM tensors (which have no
  * `dispose` or aren't GPU-backed), so it's safe across execution providers.
+ *
+ * @param value - Tensor, tensor collection, or processor output to dispose.
  */
 const disposeTensors = (value: unknown): void => {
   const tryDispose = (t: unknown): void => {
@@ -1379,6 +1420,9 @@ const disposeTensors = (value: unknown): void => {
  * Chat input → `[{ generated_text: Message[] }]` (the last message is the new assistant turn);
  * string input → `[{ generated_text: string }]`. We always send chat input, so we take the last
  * message's content, falling back defensively to a string `generated_text`.
+ *
+ * @param output - Raw text-generation pipeline output.
+ * @returns The last generated assistant text, or an empty string when unavailable.
  */
 const extractGeneratedText = (output: unknown): string => {
   const first = Array.isArray(output) ? output[0] : output

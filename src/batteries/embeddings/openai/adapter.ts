@@ -51,12 +51,14 @@ export class OpenAIEmbeddingsAdapter {
    * Whether this battery can run in the current environment. For the HTTP-backed OpenAI battery
    * this is always `true` (a `fetch` is always resolvable); present for surface-parity with the
    * WebLLM battery's WebGPU gate.
+   * @returns Always true; endpoint connectivity is not checked.
    */
   public static isAvailable(): boolean {
     return true
   }
 
   /**
+   * Create an OpenAI-compatible embeddings adapter with validated options.
    * @param options - Constructor options. Validated eagerly.
    * @throws {@link @nhtio/adk/batteries/embeddings/openai/exceptions!E_INVALID_OPENAI_EMBEDDINGS_OPTIONS} when `options` does not satisfy
    *   {@link @nhtio/adk/batteries/embeddings/openai/validation!openAIEmbeddingsOptionsSchema} (e.g. missing `model`).
@@ -65,12 +67,18 @@ export class OpenAIEmbeddingsAdapter {
     this.#options = validateOptions(options)
   }
 
-  /** Declared output dimensionality (from options), or `undefined` if not configured. */
+  /**
+   * Declared output dimensionality (from options), or `undefined` if not configured.
+   * @returns The configured vector dimension, if supplied.
+   */
   get dimensions(): number | undefined {
     return this.#options.dimensions
   }
 
-  /** See {@link OpenAIEmbeddingsAdapter.isAvailable}. Instance alias for surface-parity. */
+  /**
+   * See {@link OpenAIEmbeddingsAdapter.isAvailable}. Instance alias for surface-parity.
+   * @returns Always true; endpoint connectivity is not checked.
+   */
   isAvailable(): boolean {
     return OpenAIEmbeddingsAdapter.isAvailable()
   }

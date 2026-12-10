@@ -12,6 +12,10 @@ export const mimeResolverSchema = validator
   .any()
   .required()
   .custom((v, h) => (typeof v === 'function' ? v : h.error('any.invalid')))
-/** MIME resolver guard. */
+/**
+ * MIME resolver guard.
+ * @param v - Candidate checked for a callable resolver.
+ * @returns Whether the candidate is a function.
+ */
 export const implementsMimeResolver = (v: unknown): v is MimeResolver =>
   passesSchema(mimeResolverSchema, v)

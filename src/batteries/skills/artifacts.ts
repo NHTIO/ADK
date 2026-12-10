@@ -41,6 +41,9 @@ const resolveOne = async (resolver: SpooledKindResolver): Promise<SpooledArtifac
 /**
  * Resolve all optional artifact classes eagerly. The built-in raw kind is always available;
  * optional artifact batteries are intentionally not imported here.
+ * @param config - Consumer artifact-kind resolvers and skill/tool binding overrides.
+ * @returns Registry with validated constructors and precedence-aware resolution.
+ * @throws {@link E_INVALID_SKILLS_CONFIG} when an artifact resolver is invalid.
  */
 export const createSkillArtifactRegistry = async (
   config: Pick<SkillManagerConfig, 'artifactKinds' | 'artifactBindings'>

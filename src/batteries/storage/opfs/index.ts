@@ -236,6 +236,7 @@ type ReaderState = EagerState | StreamingState
  * Returns `true` when the current global scope is a Web Worker (`DedicatedWorkerGlobalScope`,
  * `SharedWorkerGlobalScope`, or `ServiceWorkerGlobalScope` all inherit from `WorkerGlobalScope`).
  *
+ * @returns Whether synchronous OPFS access handles are available in this scope.
  * @remarks
  * The check is needed at runtime because `FileSystemSyncAccessHandle` is only exposed in worker
  * scopes — calling it from the main thread throws. We pick the write strategy based on the
@@ -293,6 +294,11 @@ export class OpfsSpoolReader implements SpoolReader {
     return isInstanceOf(value, 'OpfsSpoolReader', OpfsSpoolReader)
   }
 
+  /**
+   * Read one zero-based line without its trailing newline.
+   * @param index - Zero-based line number to retrieve.
+   * @returns Decoded line, or undefined when the index is outside the file.
+   */
   async line(index: number): Promise<string | undefined> {
     const state = await this.#load()
     if (state.mode === 'eager') return state.lines[index]
@@ -300,11 +306,19 @@ export class OpfsSpoolReader implements SpoolReader {
     return this.#readRange(state.file, state.offsets[index], state.offsets[index + 1])
   }
 
+  /**
+   * Get the underlying file's byte length.
+   * @returns Number of bytes in the stored file.
+   */
   async byteLength(): Promise<number> {
     const state = await this.#load()
     return state.bytes
   }
 
+  /**
+   * Count lines using the reader's cached content or offset index.
+   * @returns Number of lines, following `split('\\n')` semantics.
+   */
   async lineCount(): Promise<number> {
     const state = await this.#load()
     return state.mode === 'eager' ? state.lines.length : state.offsets.length - 1
@@ -318,6 +332,7 @@ export class OpfsSpoolReader implements SpoolReader {
    * effectively a property access. In **streaming mode** there is no cache: the file is re-read
    * (as a single `File.text()` call) on every invocation. Use `SpooledArtifact.asString()`
    * judiciously on large streaming-mode artifacts.
+   * @returns Complete decoded file contents.
    */
   async readAll(): Promise<string> {
     const state = await this.#load()
@@ -325,6 +340,10 @@ export class OpfsSpoolReader implements SpoolReader {
     return state.file.text()
   }
 
+  /**
+   * Describe this reader with a serializable locator when it has a stable file name.
+   * @returns OPFS reader descriptor, or undefined when the reader has no stable name.
+   */
   describe(): ReaderDescriptor | undefined {
     // Describable only when the store threaded the stable file name through. A reader built from a bare
     // opaque handle has no serialisable locator → undefined → encoding the artifact throws
@@ -339,6 +358,7 @@ export class OpfsSpoolReader implements SpoolReader {
   /**
    * Lazily initialise the reader's mode-specific state. Called by every public method; the
    * promise is cached so the work runs at most once.
+   * @returns The shared promise for this reader's initialized state.
    */
   #load(): Promise<ReaderState> {
     if (!this.#ready) this.#ready = this.#init()
@@ -361,6 +381,12 @@ export class OpfsSpoolReader implements SpoolReader {
     return this.#buildStreamingIndex(file, bytes)
   }
 
+  /**
+   * Scan the file once and index byte offsets for each line.
+   * @param file - OPFS snapshot whose bytes are indexed.
+   * @param bytes - Known byte length used in the resulting reader state.
+   * @returns Streaming state with line offsets and the original file snapshot.
+   */
   async #buildStreamingIndex(file: OpfsFile, bytes: number): Promise<StreamingState> {
     // Edge case first — an empty file is one offset (the EOF), zero lines.
     if (bytes === 0) return { mode: 'streaming', file, offsets: [0], bytes }
@@ -398,6 +424,10 @@ export class OpfsSpoolReader implements SpoolReader {
    * Slices the byte range `[start, end)` from the backing file and returns it as a UTF-8
    * string, stripping a trailing `\n` if present.
    *
+   * @param file - OPFS snapshot to slice.
+   * @param start - Inclusive byte offset at which the line begins.
+   * @param end - Exclusive byte offset at which the line ends.
+   * @returns UTF-8 decoded line with one trailing newline removed.
    * @remarks
    * `Blob.slice` is O(1) metadata; `Blob.text()` only decodes the slice. The line-offset index
    * brackets each line *with* its trailing LF (so `offsets[i+1]` points at the start of the
@@ -623,6 +653,8 @@ export class OpfsSpoolStore implements SpoolStore {
   /**
    * Returns the full filename for a given `callId` (i.e. `keyPrefix + callId`).
    *
+   * @param callId - Spool identifier to combine with this store's filename prefix.
+   * @returns OPFS filename used to locate this spool entry.
    * @remarks
    * Useful for tests or for callers that want to interact with the underlying OPFS directory
    * directly.

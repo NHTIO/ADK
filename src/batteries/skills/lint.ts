@@ -163,6 +163,8 @@ const CONFIG_KEYS = [
  * `scriptsPermissivePolicy` takes). An identifier or call is ignored — a variable holding `true` is
  * as likely to hold the narrow default the battery already ships, and a rule that guesses at values
  * it cannot see is a rule people learn to scroll past.
+ * @param node - Expression node holding an `unsafe` option value.
+ * @returns Whether the statically visible value explicitly enables the control.
  */
 const isEnabled = (node: TSESTree.Node): boolean => {
   const bare = unwrapExpression(node)

@@ -37,6 +37,9 @@ export interface SerialQueue {
  * Create a fresh, empty serial queue. `onError` is invoked (never thrown/rejected further) for
  * any task that rejects, so the queue's own tail promise stays perpetually resolved and later
  * tasks are never skipped.
+ *
+ * @param onError - Callback for a rejected queued task.
+ * @returns A queue that runs tasks serially in submission order.
  */
 export const createSerialQueue = (onError: (err: unknown) => void): SerialQueue => {
   let tail: Promise<void> = Promise.resolve()

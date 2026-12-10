@@ -100,6 +100,11 @@ interface ReasoningMarkers {
  *
  * When `orphanRecovery` is false this collapses to strict paired-only behaviour (identical to the old
  * `collect`). Returns NO_MATCH only when nothing — no pair, no orphan — was found.
+ *
+ * @param rawText - Model output to scan for reasoning.
+ * @param markers - Opening and closing markers for the reasoning family.
+ * @param orphanRecovery - Whether to recover unpaired markers.
+ * @returns Extracted reasoning and text with consumed spans removed.
  */
 const collectWithOrphans = (
   rawText: string,
@@ -179,6 +184,9 @@ const THINKING_OPEN_RE = /<thinking>/g
  * Parse `<think>…</think>` (and the `<thinking>…</thinking>` variant) reasoning blocks — the dominant
  * convention, used by Qwen3, DeepSeek-R1, and most distilled reasoning models. Unpaired markers (a lone
  * `</think>` or a truncated `<think>`) are recovered by default — see {@link ReasoningParserOptions}.
+ *
+ * @param opts - Options controlling recovery of unpaired markers.
+ * @returns A parser for think-tag reasoning.
  */
 export const makeThinkTagReasoningParser =
   (opts: ReasoningParserOptions = {}): ReasoningParserFn =>
@@ -213,6 +221,9 @@ const HARMONY_OPEN_RE = /<\|channel\|>analysis\s*<\|message\|>/g
  * `<|channel|>analysis<|message|>…<|end|>`. (The user-visible answer is the separate `final` channel;
  * tool calls are `commentary` — handled by the tool-call parser.) Unpaired markers are recovered by
  * default — see {@link ReasoningParserOptions}.
+ *
+ * @param opts - Options controlling recovery of unpaired markers.
+ * @returns A parser for Harmony analysis-channel reasoning.
  */
 export const makeHarmonyAnalysisReasoningParser =
   (opts: ReasoningParserOptions = {}): ReasoningParserFn =>
@@ -241,6 +252,9 @@ const GEMMA_OPEN_RE = /<\|channel>thought\b[^\n]*\n?/g
  * `<|channel>thought\n…<channel|>`. Targets the E2B/E4B delimited form (the transformers.js-runnable
  * one). Reasoning is only emitted when `<|think|>` is injected into the system prompt. Unpaired markers
  * are recovered by default — see {@link ReasoningParserOptions}.
+ *
+ * @param opts - Options controlling recovery of unpaired markers.
+ * @returns A parser for Gemma thought-channel reasoning.
  */
 export const makeGemmaChannelReasoningParser =
   (opts: ReasoningParserOptions = {}): ReasoningParserFn =>
@@ -259,7 +273,12 @@ export const defaultGemmaChannelReasoningParser = gemmaChannelReasoningParser
 
 // ─── none ─────────────────────────────────────────────────────────────────────────────────────────
 
-/** A parser that never extracts anything — disables reasoning parsing entirely. */
+/**
+ * A parser that never extracts anything — disables reasoning parsing entirely.
+ *
+ * @param rawText - Model output to leave untouched.
+ * @returns A no-match result containing the original text.
+ */
 export const noneReasoningParser: ReasoningParserFn = (rawText) => NO_MATCH(rawText)
 
 /** Default {@link noneReasoningParser}. */
@@ -276,7 +295,12 @@ export const BUNDLED_REASONING_PARSERS: Readonly<
   gemma_channel: gemmaChannelReasoningParser,
 }
 
-/** Build the bundled family parsers honouring {@link ReasoningParserOptions} (e.g. orphan recovery). */
+/**
+ * Build the bundled family parsers honouring {@link ReasoningParserOptions} (e.g. orphan recovery).
+ *
+ * @param opts - Options applied to each family parser.
+ * @returns The configured parsers keyed by family name.
+ */
 export const buildBundledReasoningParsers = (
   opts: ReasoningParserOptions = {}
 ): Record<Exclude<ReasoningParserName, 'auto' | 'none'>, ReasoningParserFn> => ({
@@ -293,6 +317,10 @@ export const DEFAULT_REASONING_PARSER_ORDER: ReadonlyArray<
 /**
  * Compose an `'auto'` reasoning parser: run each parser in `order` until one returns a non-empty
  * `reasoning` array; that result wins. Returns no-match if none claim the text.
+ *
+ * @param parsers - Family parsers available by name.
+ * @param order - Precedence order for trying the family parsers.
+ * @returns A parser that selects the first matching family.
  */
 export const createAutoReasoningParser = (
   parsers: Partial<
@@ -327,6 +355,7 @@ export const defaultCreateAutoReasoningParser = createAutoReasoningParser
  *   family parsers are rebuilt with that setting); pass a custom `option` fn for full control.
  * @param opts - {@link ReasoningParserOptions}; `orphanRecovery` defaults to `true`. When `false`, the
  *   named/auto bundled parsers are rebuilt in strict pair-only mode.
+ * @returns The selected reasoning parser.
  */
 export const resolveReasoningParser = (
   option: ReasoningParserName | ReasoningParserFn | undefined,

@@ -40,6 +40,9 @@ interface CachedStore {
   drivers?: { Database: any; sqliteVec: any }
 }
 
+/**
+ * SQLite vector store using sqlite-vec, with file-backed or in-memory databases.
+ */
 export class SqliteVecVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: true,
@@ -70,7 +73,10 @@ export class SqliteVecVectorStore extends BaseVectorStore {
     return this.options as SqliteVecVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }
@@ -120,7 +126,10 @@ export class SqliteVecVectorStore extends BaseVectorStore {
     }
   }
 
-  /** The underlying SQLite database handle; throws if the store is not connected. */
+  /**
+   * The underlying SQLite database handle; throws if the store is not connected.
+   * @returns The connected SQLite database handle.
+   */
   get db(): any {
     if (!this.#_cache?.db) {
       throw new Error('Not connected')

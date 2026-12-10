@@ -153,7 +153,14 @@ export interface IsolatedFunctionHandle<A extends unknown[], R> {
 /** Build the classic-Worker source text embedding `dehydrated` (a `FunctionSerializer.dehydrate()`
  *  result) plus an inline rehydrator and mini `{id,args} -> {id,ok,value|error}` message loop. No
  *  `import`/`importScripts` anywhere — the dehydrated JSON is the ONLY thing carried across the Blob
- *  boundary; everything else is inlined so the guest never needs a module resolver. */
+ *  boundary; everything else is inlined so the guest never needs a module resolver.
+ *
+ * @param dehydrated - Serialized function record to embed in the worker.
+ * @param dehydrated._encodedType - Function encoding discriminator.
+ * @param dehydrated._encodedValueType - Discriminator for the serialized string value.
+ * @param dehydrated._encodedValue - Function source to rehydrate.
+ * @returns JavaScript source for the guest worker.
+ */
 const buildGuestSource = (dehydrated: {
   _encodedType: 'function'
   _encodedValueType: 'string'
@@ -218,6 +225,9 @@ const isMiniGuestEnvelope = (value: unknown): value is MiniGuestEnvelope =>
  * Run `fn` inside a throwaway, source-rehydrated Worker. See this module's doc comment for the full
  * design and the trust-boundary implications of `allowSourceRehydration`.
  *
+ * @param fn - Closure-free function whose source will run in the worker.
+ * @param options - Source-rehydration acknowledgement and optional diagnostic name.
+ * @returns A handle for invoking the function and disposing its worker.
  * @throws {@link E_ISOLATE_FUNCTION_REQUIRES_SOURCE_REHYDRATION} when `allowSourceRehydration` is not
  *   the literal `true`.
  */

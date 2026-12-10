@@ -14,7 +14,11 @@ const assert: (condition: boolean, message: string) => asserts condition = (cond
   if (!condition) throw new Error(message)
 }
 
-/** Run the common SkillSource contract checks against a fresh source. */
+/**
+ * Run the common SkillSource contract checks against a fresh source.
+ * @param label - Identifies the source in assertion messages when a contract check fails.
+ * @param makeSource - Creates a fresh source for each independent conformance scenario.
+ */
 export const runSkillSourceConformance = async (
   label: string,
   makeSource: () => SkillSource | Promise<SkillSource>

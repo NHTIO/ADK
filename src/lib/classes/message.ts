@@ -219,6 +219,8 @@ export class Message {
   #updatedAt: DateTime
 
   /**
+   * Creates a validated message with content or attachments.
+   *
    * @param raw - The raw message input validated against `rawMessageSchema`.
    * @throws {@link @nhtio/adk!E_INVALID_INITIAL_MESSAGE_VALUE} when `raw` does not satisfy the schema —
    *   including the cross-field rule that at least one of `content` or `attachments` must be

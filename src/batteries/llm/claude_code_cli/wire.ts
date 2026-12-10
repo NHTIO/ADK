@@ -328,11 +328,21 @@ export type WrapperEvent =
 
 // ─── Encoding ───────────────────────────────────────────────────────────────
 
-/** Encode a `WrapperCommand` as one NDJSON line, including its terminating newline. */
+/**
+ * Encode a `WrapperCommand` as one NDJSON line, including its terminating newline.
+ *
+ * @param command - Wrapper command to serialize.
+ * @returns The newline-terminated JSON command.
+ */
 export const encodeWrapperCommand = (command: WrapperCommand): string =>
   `${JSON.stringify(command)}\n`
 
-/** Encode a `WrapperEvent` as one NDJSON line, including its terminating newline. */
+/**
+ * Encode a `WrapperEvent` as one NDJSON line, including its terminating newline.
+ *
+ * @param event - Wrapper event to serialize.
+ * @returns The newline-terminated JSON event.
+ */
 export const encodeWrapperEvent = (event: WrapperEvent): string => `${JSON.stringify(event)}\n`
 
 // ─── Byte-oriented NDJSON line framing ─────────────────────────────────────
@@ -348,6 +358,10 @@ const CR = 0x0d
  * returns the parsed value, or `undefined` for a line that failed to parse — the reader itself
  * never throws and never classifies content, it only frames bytes into lines.
  *
+ * @param onLine - Callback receiving each valid UTF-8 line.
+ * @param opts - Optional line framing limits.
+ * @param opts.maxLineBytes - Maximum bytes buffered for one line.
+ * @returns A reader that accepts byte chunks and can flush its final line.
  * @throws RangeError if `maxLineBytes` is provided but is not a positive, finite, safe integer.
  */
 export const createNdjsonLineReader = <T>(

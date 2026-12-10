@@ -140,7 +140,7 @@ export type SearxngOutputMiddlewareFn = (
  * Configuration for {@link createSearxngSearchTool} (async) and
  * {@link createSearxngSearchToolSync} (sync — `artifact` narrowed to the sync subset).
  *
- * @typeParam A - The {@link ArtifactResolver} variant accepted: the full resolver (async factory)
+ * @template A - The {@link ArtifactResolver} variant accepted: the full resolver (async factory)
  *   or the sync subset ({@link createSearxngSearchToolSync}).
  */
 export interface SearxngToolConfig<A = ArtifactResolver> {
@@ -185,7 +185,11 @@ const DEFAULT_DESCRIPTION =
   'Search the web via a SearXNG metasearch instance. Returns aggregated results (title, url, ' +
   'snippet, source engine) plus any answers, infoboxes, and suggestions.'
 
-/** Normalise a loose SearXNG result item into a {@link SearxngResult}. */
+/**
+ * Normalise a loose SearXNG result item into a {@link SearxngResult}.
+ * @param raw - Untrusted result value returned by the SearXNG JSON payload.
+ * @returns Recognized result fields with unsupported values omitted.
+ */
 const normaliseResult = (raw: unknown): SearxngResult => {
   const r = (raw ?? {}) as Record<string, unknown>
   const out: SearxngResult = {}
@@ -202,7 +206,12 @@ const fail = (reason: string): never => {
   throw new E_INVALID_SEARXNG_CONFIG([reason])
 }
 
-/** Validate `instanceUrl` and return the trailing-slash-normalised base. */
+/**
+ * Validate `instanceUrl` and return the trailing-slash-normalised base.
+ * @param config - Tool configuration containing the SearXNG endpoint.
+ * @param config.instanceUrl - Base URL used to send search requests.
+ * @returns Validated instance URL without trailing slashes.
+ */
 const validateInstanceUrl = (config: { instanceUrl?: string }): string => {
   if (typeof config?.instanceUrl !== 'string' || config.instanceUrl.trim() === '') {
     fail('instanceUrl is required')
@@ -218,6 +227,10 @@ const validateInstanceUrl = (config: { instanceUrl?: string }): string => {
 /**
  * Assemble the `Tool` from validated config + an already-resolved sync artifact constructor.
  * Shared by both the async and sync factories — they differ only in how `artifact` is resolved.
+ * @param config - Search tool name, schema policy, pipelines, and request settings.
+ * @param instanceUrl - Validated base URL used to construct the search endpoint.
+ * @param artifactConstructor - Synchronous resolver supplied to the tool's output adapter.
+ * @returns Configured search tool with request and response pipelines.
  */
 const assembleTool = (
   config: SearxngToolConfig<unknown>,
@@ -456,7 +469,11 @@ export const createSearxngSearchToolSync = (
   return assembleTool(config, instanceUrl, artifactConstructor)
 }
 
-/** Assemble the trimmed normalised payload, dropping empty aggregate arrays. */
+/**
+ * Assemble the trimmed normalised payload, dropping empty aggregate arrays.
+ * @param ctx - Response context containing raw SearXNG data and normalized results.
+ * @returns Plain payload with query, results, and non-empty aggregate fields.
+ */
 const buildNormalisedPayload = (ctx: SearxngResponseContext): Record<string, unknown> => {
   const raw = (ctx.raw ?? {}) as Record<string, unknown>
   const payload: Record<string, unknown> = {

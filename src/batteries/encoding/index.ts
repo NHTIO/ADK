@@ -109,6 +109,9 @@ export type {
 /**
  * Decode stored ADK data, skipping function bodies by default, including legacy tool snapshots.
  *
+ * @param input - Encoded wire string containing the serialized ADK object graph.
+ * @param options - Decoder options; function reconstruction remains disabled by default.
+ * @returns Decoded ADK value with its primitive classes restored.
  * @remarks
  * Explicitly setting `allowFunctions: true` reconstructs function source, including dynamic
  * Tokenizable evaluators and Retrievable artifact constructors. Only use it for data you produced

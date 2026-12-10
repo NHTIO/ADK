@@ -9,7 +9,12 @@
 
 import type { CallableVectorStore } from '../contract'
 
-/** A deterministic stub encoder producing a 3-dim vector from simple text features. */
+/**
+ * A deterministic stub encoder producing a 3-dim vector from simple text features.
+ * @param texts - Texts whose length and cat/dog features are encoded.
+ * @param _kind - Encoding purpose; ignored by the stub.
+ * @returns One three-dimensional feature vector per text.
+ */
 export const stubEncoder = async (
   texts: string[],
   _kind: 'query' | 'document'
@@ -19,6 +24,8 @@ export const stubEncoder = async (
 /**
  * A dimension-padding encoder factory: wraps {@link stubEncoder} and zero-extends to `dim`. Used by
  * backends that enforce a minimum dimension (e.g. Cloudflare Vectorize requires 32–1536).
+ * @param dim - Target vector dimension.
+ * @returns An encoder producing vectors padded or truncated to that dimension.
  */
 export const paddedStubEncoder =
   (dim: number) =>
@@ -47,10 +54,8 @@ const padVector = (v: number[], dim: number): number[] => {
  * seconds — a retried attempt re-runs `makeStore()` against an index that has had more time to
  * settle, without weakening any assertion.
  *
- * @param label - Human-readable label for the suite (the adapter name).
- * @param makeStore - Factory returning a fresh, connected store with the `'docs'` collection.
- * @param dim - Vector dimensionality the harness pads to (default 3).
- * @param opts - Per-`it` retry/timeout overrides.
+ * @param condition - Assertion that must hold.
+ * @param message - Error message when the assertion fails.
  */
 const assert: (condition: boolean, message: string) => asserts condition = (condition, message) => {
   if (!condition) throw new Error(message)
@@ -114,6 +119,8 @@ const expectValue = (actual: unknown) => ({
  * @param makeStore - Factory returning a fresh, connected store with the `docs` collection.
  * @param dim - Vector dimensionality used by the suite (defaults to 3).
  * @param opts - Retry count and per-attempt timeout in milliseconds for eventually consistent stores.
+ * @param opts.retry - Number of retries per check.
+ * @param opts.timeout - Timeout in milliseconds per attempt.
  */
 export const runVectorStoreConformance = async (
   label: string,

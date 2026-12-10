@@ -13,7 +13,12 @@ export interface ForgeSkillToolsOptions {
 
 const context = (value: unknown): DispatchContext => value as DispatchContext
 
-/** Forge the five stateful lifecycle tools for one skill manager. */
+/**
+ * Forge the five stateful lifecycle tools for one skill manager.
+ * @param manager - Manager that owns discovery, load state, and lifecycle operations.
+ * @param options - Deployment controls, including the optional lifecycle approval gate.
+ * @returns Named tools for listing, loading, unloading, and refreshing skills.
+ */
 export const forgeSkillTools = (
   manager: SkillManager,
   options: ForgeSkillToolsOptions = {}

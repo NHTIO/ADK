@@ -26,11 +26,10 @@ import type {
 } from './types'
 
 /**
- * Drive a plan store through the shared contract suite.
- *
- * @param label - A human label for the store under test, used in the suite title.
- * @param makeStore - A factory returning a FRESH store for each case, so no case shares state with
- *   another. May be async.
+ * Compare two values recursively for the conformance assertions.
+ * @param actual - Observed value.
+ * @param expected - Expected value.
+ * @returns Whether the values have equal structure.
  */
 const equal = (actual: unknown, expected: unknown): boolean => {
   if (actual === expected) return true
@@ -102,14 +101,23 @@ export const runPlanStoreConformance = async (
   const expect = expectValue
   describe(`PlanStore conformance: ${label}`, () => {
     // ── helpers ────────────────────────────────────────────────────────────────
-    /** A minimal, well-shaped `entry` node for authoring ops. */
+    /**
+     * A minimal, well-shaped `entry` node for authoring ops.
+     * @param id - Identifier for the entry node.
+     * @returns The entry node fixture.
+     */
     const entryNode = (id: string): PlanNode => ({
       id,
       kind: 'entry',
       definition: { input: [] },
     })
 
-    /** An `add_node` op for the given node, with a unique identity. */
+    /**
+     * An `add_node` op for the given node, with a unique identity.
+     * @param node - Node to add.
+     * @param lamport - Clock value used to identify the operation.
+     * @returns The add-node operation fixture.
+     */
     const addNodeOp = (node: PlanNode, lamport: number): PlanOp => ({
       op: 'add_node',
       node,
@@ -119,7 +127,12 @@ export const runPlanStoreConformance = async (
       at: '2024-01-01T00:00:00.000Z',
     })
 
-    /** A valid approval record bound to a digest. */
+    /**
+     * A valid approval record bound to a digest.
+     * @param planId - Plan being approved.
+     * @param digest - Digest the approval binds.
+     * @returns The approval fixture.
+     */
     const approvalFor = (planId: string, digest: string): ApprovalRecord => ({
       planId,
       digest,
@@ -129,7 +142,14 @@ export const runPlanStoreConformance = async (
       disposition: 'approved',
     })
 
-    /** Append a single node and return the resulting digest, asserting the append succeeded. */
+    /**
+     * Append a single node and return the resulting digest, asserting the append succeeded.
+     * @param store - Store under test.
+     * @param planId - Plan to update.
+     * @param node - Node to append.
+     * @param lamport - Operation clock value.
+     * @returns Digest after the append.
+     */
     const appendNode = async (
       store: PlanStore,
       planId: string,
@@ -141,7 +161,12 @@ export const runPlanStoreConformance = async (
       return (result as { digest: string }).digest
     }
 
-    /** Drive a plan to `executable` at the digest of a single authored node, and return that digest. */
+    /**
+     * Drive a plan to `executable` at the digest of a single authored node, and return that digest.
+     * @param store - Store under test.
+     * @param planId - Plan to make executable.
+     * @returns Approved digest.
+     */
     const makeExecutable = async (store: PlanStore, planId: string) => {
       const digest = await appendNode(store, planId, entryNode('entry'), 1)
       await store.transition(planId, { from: 'editable', to: 'reviewable', expectedDigest: digest })

@@ -232,6 +232,9 @@ const renderSyntheticMediaDescription = (media: Media, byteLen: number | undefin
  * content, carries no authority, and deliberately renders OUTSIDE the untrusted envelope with
  * fixed, non-instruction phrasing. This is a documented cross-battery convention: every LLM
  * battery that renders media emits the same marker shape.
+ *
+ * @param media - Media whose identity and filename are shown.
+ * @returns The sanitized media marker.
  */
 const renderMediaIdMarker = (media: Media): string =>
   `[media id: ${media.id} | ${sanitizeFilenameForDescription(media.filename)}]`
@@ -375,6 +378,13 @@ const renderMediaBodyBlocks = async (input: {
  * Renders a single timeline {@link @nhtio/adk!Message} into an OpenAI Chat Completions message —
  * mapping media to content blocks (`image_url` / `input_audio` / `file`), wrapping textual bodies
  * in the appropriate trust envelope, and applying the unsupported-media policy.
+ *
+ * @param input - Timeline message and rendering options.
+ * @param input.message - Message and attachments to render.
+ * @param input.selfIdentity - Identity used to distinguish peer output.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported attachments.
+ * @param input.warn - Optional warning callback.
+ * @returns The rendered Chat Completions message.
  */
 export const renderTimelineMessage = async (input: {
   message: Message
@@ -536,6 +546,16 @@ const renderArtifactHandleBody = (
  * Renders a tool call's result(s) into the OpenAI Chat Completions tool-message body — either a
  * plain string or an array of content blocks when the result carries media — wrapping textual
  * output in the trust envelope appropriate to the tool's trust level.
+ *
+ * @param input - Tool call result and rendering dependencies.
+ * @param input.toolCall - Call whose identity binds the result envelope.
+ * @param input.results - Result content, media, or artifacts to render.
+ * @param input.tool - Resolved tool whose trust flag selects the envelope.
+ * @param input.renderUntrustedContent - Renderer for untrusted results.
+ * @param input.renderTrustedContent - Renderer for trusted results.
+ * @param input.unsupportedMediaPolicy - Fallback policy for unsupported media.
+ * @param input.warn - Optional warning callback.
+ * @returns Framed result text or Chat Completions media blocks.
  */
 export const renderChatCompletionsToolCallResult = async (input: {
   toolCall: ToolCall
@@ -677,6 +697,39 @@ type TimelineItem =
  * content buckets, the interleaved timeline of messages/thoughts/tool calls (with synthetic
  * `assistant.tool_calls` and `tool.tool_call_id` shaping), and the collected opaque reasoning
  * payloads — by delegating to the injected sub-renderers.
+ *
+ * @param input - Dispatch buckets, options, and rendering dependencies.
+ * @param input.systemPrompt - Base system prompt.
+ * @param input.standingInstructions - Developer instruction bucket.
+ * @param input.memories - Memory bucket.
+ * @param input.retrievables - Retrieved record bucket.
+ * @param input.messages - Conversation messages in the timeline.
+ * @param input.thoughts - Candidate reasoning entries.
+ * @param input.toolCalls - Tool calls in the timeline.
+ * @param input.tools - Registry of available tools.
+ * @param input.renderedToolCallResults - Pre-rendered results keyed by tool call.
+ * @param input.bucketOrder - Ordering of system and timeline buckets.
+ * @param input.selfIdentity - Identity used to distinguish peer output.
+ * @param input.thoughtSurfacing - Policy for selecting thoughts.
+ * @param input.replayCompatibility - Supported opaque reasoning tags.
+ * @param input.unsupportedMediaPolicy - Fallback policy for media.
+ * @param input.renderChatCompletionsToolCallResult - Tool result renderer.
+ * @param input.renderChatCompletionsSystemPrompt - System prompt assembler.
+ * @param input.renderStandingInstructions - Developer instruction renderer.
+ * @param input.renderMemories - Memory renderer.
+ * @param input.renderRetrievables - Retrieved-record orchestrator.
+ * @param input.renderRetrievableSafetyDirective - Data-only directive renderer.
+ * @param input.renderFirstPartyRetrievables - First-party record renderer.
+ * @param input.renderThirdPartyPublicRetrievables - Public third-party record renderer.
+ * @param input.renderThirdPartyPrivateRetrievables - Private third-party record renderer.
+ * @param input.renderRetrievableHandleBody - Optional retrieved artifact handle renderer.
+ * @param input.renderTimelineMessage - Timeline message renderer.
+ * @param input.renderThought - Thought envelope renderer.
+ * @param input.filterThoughts - Thought selection helper.
+ * @param input.renderUntrustedContent - Untrusted content envelope renderer.
+ * @param input.renderTrustedContent - Trusted content envelope renderer.
+ * @param input.warn - Optional warning callback.
+ * @returns Chat history messages and collected opaque reasoning payloads.
  */
 export const buildChatCompletionsHistory = async (input: {
   systemPrompt: Tokenizable
@@ -919,6 +972,8 @@ export const defaultBuildChatCompletionsHistory = buildChatCompletionsHistory
 /**
  * Creates a fresh accumulator that stitches streamed {@link ChatCompletionsToolCallDelta} fragments
  * (keyed by their stream index) into fully-assembled tool calls, drained once the stream completes.
+ *
+ * @returns An accumulator for streamed tool-call fragments.
  */
 export const createChatCompletionsToolCallDeltaAccumulator =
   (): ChatCompletionsToolCallDeltaAccumulator => {

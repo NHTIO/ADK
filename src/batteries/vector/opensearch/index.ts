@@ -63,6 +63,8 @@ const spaceType = (metric: DistanceMetric): string =>
 /**
  * Compile the neutral filter tree to an OpenSearch bool-query clause over `metadata.*`.
  * String values use the `.keyword` sub-field for exact match; numbers use range/term.
+ * @param filter - Filter condition applied to the query.
+ * @returns The backend filter, or undefined when no filter is supplied.
  */
 export const translateOpenSearchFilter = (
   filter?: VectorFilter
@@ -127,6 +129,9 @@ export const translateOpenSearchFilter = (
   return undefined
 }
 
+/**
+ * Vector store backed by OpenSearch indexes using native KNN queries and metadata filters.
+ */
 export class OpenSearchVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: false,
@@ -146,7 +151,10 @@ export class OpenSearchVectorStore extends BaseVectorStore {
     return this.options as OpenSearchVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

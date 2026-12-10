@@ -100,7 +100,7 @@ const rawTurnGateSchema = validator.object<RawTurnGate>({
  * A cooperative suspension gate that blocks a turn's middleware pipeline until resolved, rejected,
  * aborted, or timed out.
  *
- * @typeParam T - The expected type of the resolution value.
+ * @template T - The expected type of the resolution value.
  *
  * @remarks
  * Created exclusively via `ctx.waitFor()` — middleware never constructs a gate directly.
@@ -159,6 +159,8 @@ export class TurnGate<T = unknown> {
   #promise: Promise<T>
 
   /**
+   * Creates a gate with optional cancellation and timeout handling.
+   *
    * @param raw - The raw gate input validated against `rawTurnGateSchema`.
    * @throws {@link @nhtio/adk!E_INVALID_INITIAL_TURN_GATE_VALUE} when `raw` does not satisfy the schema.
    */
@@ -316,6 +318,7 @@ export class TurnGate<T = unknown> {
   /**
    * Returns the internal promise. Called by `ctx.waitFor()` to block the middleware pipeline.
    *
+   * @returns The promise settled when the gate resolves, rejects, aborts, or times out.
    * @internal
    */
   _promise(): Promise<T> {

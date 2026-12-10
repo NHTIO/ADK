@@ -61,6 +61,9 @@ const distanceFn = (metric: DistanceMetric): string =>
 // Backtick-quoted identifier.
 const ident = (name: string): string => '`' + name.replace(/`/g, '``') + '`'
 
+/**
+ * Vector store backed by MariaDB tables using the native VECTOR type and distance functions.
+ */
 export class MariaDBVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: true,
@@ -79,7 +82,10 @@ export class MariaDBVectorStore extends BaseVectorStore {
     return this.options as MariaDBVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

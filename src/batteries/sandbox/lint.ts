@@ -85,7 +85,11 @@ const TRANSPARENT_WRAPPER_TYPES: ReadonlySet<string> = new Set([
   'ParenthesizedExpression',
 ])
 
-/** Whether an object literal is annotated as (or satisfies) `SandboxPolicy`. */
+/**
+ * Whether an object literal is annotated as (or satisfies) `SandboxPolicy`.
+ * @param node - Object literal whose surrounding annotations are inspected.
+ * @returns Whether an enclosing annotation names `SandboxPolicy`.
+ */
 const annotatedSandboxPolicy = (node: TSESTree.ObjectExpression): boolean => {
   const isPolicyType = (typeNode: TSESTree.Node | undefined): boolean => {
     if (!typeNode) return false

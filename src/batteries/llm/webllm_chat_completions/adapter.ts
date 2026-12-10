@@ -281,6 +281,8 @@ export class WebLLMChatCompletionsAdapter {
   }
 
   /**
+   * Creates an adapter with validated baseline options.
+   *
    * @param options - Constructor-baseline options. Re-validated on every iteration after
    *   per-dispatch and per-iteration overrides are layered in.
    * @throws {@link @nhtio/adk/batteries!E_INVALID_WEBLLM_CHAT_COMPLETIONS_OPTIONS} when `options` does not satisfy

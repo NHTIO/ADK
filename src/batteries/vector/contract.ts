@@ -87,6 +87,9 @@ export abstract class BaseVectorStore implements PlanSink, SchemaExecutor {
   /**
    * Encode text to vectors via the configured encoder. Throws {@link E_VECTOR_STORE_ENCODER_REQUIRED}
    * when the backend has no built-in encoding and no encoder was supplied.
+   * @param texts - Texts to encode into vectors.
+   * @param kind - Whether the texts are queries or documents.
+   * @returns One vector per encoded text.
    */
   protected async encode(texts: string[], kind: EncodeKind): Promise<number[][]> {
     if (this.capabilities.builtInEncoding) {
@@ -100,17 +103,25 @@ export abstract class BaseVectorStore implements PlanSink, SchemaExecutor {
    * Run `fn` inside a backend transaction. The base implementation rejects with
    * {@link E_VECTOR_STORE_TRANSACTIONS_UNSUPPORTED}; adapters whose backend supports transactions
    * override this.
+   * @param _fn - Transaction callback; unsupported by the base implementation.
    */
   async transaction(_fn: (tx: CallableVectorStore) => Promise<void>): Promise<void> {
     throw new E_VECTOR_STORE_TRANSACTIONS_UNSUPPORTED([this.constructor.name])
   }
 
-  /** Schema builder bound to this store, for creating/dropping/migrating collections. */
+  /**
+   * Schema builder bound to this store, for creating/dropping/migrating collections.
+   * @returns A schema facade backed by this store.
+   */
   get schema(): VectorSchemaBuilder {
     return new VectorSchemaBuilder(this)
   }
 
-  /** Open a {@link VectorQueryBuilder} scoped to `collection` (default top-K of 10). */
+  /**
+   * Open a {@link VectorQueryBuilder} scoped to `collection` (default top-K of 10).
+   * @param collection - Collection name used by the operation.
+   * @returns A query builder for the collection.
+   */
   query(collection: string): VectorQueryBuilder {
     const defaultTopK = 10
     return new VectorQueryBuilder(this, collection, defaultTopK)
@@ -119,6 +130,7 @@ export abstract class BaseVectorStore implements PlanSink, SchemaExecutor {
   /**
    * Wrap this store in a callable proxy so `store('collection')` is shorthand for
    * `store.query('collection')`, while all other methods/properties pass through unchanged.
+   * @returns A callable proxy bound to this store.
    */
   asCallable(): CallableVectorStore {
     const self = this

@@ -78,12 +78,19 @@ export class NodeRef {
     this.branchId = branchId
   }
 
-  /** `instanceof` guard — a look-alike record cannot pass. */
+  /**
+   * `instanceof` guard — a look-alike record cannot pass.
+   * @param v - Candidate reference to inspect.
+   * @returns Whether the value is a node reference.
+   */
   static isNodeRef(v: unknown): v is NodeRef {
     return isInstanceOf(v, 'NodeRef', NodeRef)
   }
 
-  /** Emit a plain snapshot of the fields for the encoder. */
+  /**
+   * Emit a plain snapshot of the fields for the encoder.
+   * @returns Encodable node reference fields.
+   */
   [ENCODE_METHOD](): Record<string, unknown> {
     return dataOnlySnapshot({
       node: this.node,
@@ -93,7 +100,11 @@ export class NodeRef {
     })
   }
 
-  /** Rebuild an instance from a {@link NodeRef.[ENCODE_METHOD]} snapshot. */
+  /**
+   * Rebuild an instance from a {@link NodeRef.[ENCODE_METHOD]} snapshot.
+   * @param data - Encoded node reference fields.
+   * @returns Reconstructed node reference.
+   */
   static [DECODE_METHOD](data: unknown): NodeRef {
     const s = data as {
       node: NodeId
@@ -123,17 +134,28 @@ export class ParamRef {
     this.path = path
   }
 
-  /** `instanceof` guard — a look-alike record cannot pass. */
+  /**
+   * `instanceof` guard — a look-alike record cannot pass.
+   * @param v - Candidate reference to inspect.
+   * @returns Whether the value is a parameter reference.
+   */
   static isParamRef(v: unknown): v is ParamRef {
     return isInstanceOf(v, 'ParamRef', ParamRef)
   }
 
-  /** Emit a plain snapshot of the fields for the encoder. */
+  /**
+   * Emit a plain snapshot of the fields for the encoder.
+   * @returns Encodable parameter reference fields.
+   */
   [ENCODE_METHOD](): Record<string, unknown> {
     return dataOnlySnapshot({ path: this.path })
   }
 
-  /** Rebuild an instance from a {@link ParamRef.[ENCODE_METHOD]} snapshot. */
+  /**
+   * Rebuild an instance from a {@link ParamRef.[ENCODE_METHOD]} snapshot.
+   * @param data - Encoded parameter reference fields.
+   * @returns Reconstructed parameter reference.
+   */
   static [DECODE_METHOD](data: unknown): ParamRef {
     return new ParamRef((data as { path: string }).path)
   }
@@ -169,6 +191,8 @@ export const registerOrchestrationEncodables = (): void => {
  * encoder-owned value (`Date`, `RegExp`, `Map`, `Set`, typed arrays, `ArrayBuffer`, `DataView`,
  * bigint, luxon values, `NodeRef`/`ParamRef` instances) has a non-plain prototype, so this is
  * exactly the set whose keys we are allowed to sort.
+ * @param v - Value to inspect.
+ * @returns Whether the value is a plain object.
  */
 const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   if (v === null || typeof v !== 'object') return false
@@ -178,6 +202,8 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
 
 /**
  * Recursively sort PLAIN-OBJECT keys only, leaving every encoder-owned value untouched.
+ * @param value - Value to canonicalize.
+ * @returns Value with plain-object keys sorted recursively.
  *
  * @remarks
  * This is the deliberate alternative to `canonicalStringify` from `src/lib/utils/canonical_json.ts`.

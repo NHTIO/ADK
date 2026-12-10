@@ -165,7 +165,14 @@ export const sheetjsEngine = (options: SheetjsEngineOptions = {}): MediaEngine =
     return zahlPromise
   }
 
-  /** Write `wb` to the requested target token. */
+  /**
+   * Write `wb` to the requested target token.
+   *
+   * @param X - SheetJS module used to serialize the workbook.
+   * @param wb - Workbook to serialize.
+   * @param to - Target format token.
+   * @returns Encoded output bytes and their MIME type.
+   */
   const writeOut = async (
     X: XlsxModule,
     wb: XlsxNS.WorkBook,
@@ -276,14 +283,24 @@ const resolveSheetName = (wb: XlsxNS.WorkBook, sheetArg: unknown): string => {
   return name
 }
 
-/** Column letters → 1-based number (`A` → 1, `AA` → 27). */
+/**
+ * Convert column letters to a 1-based number (`A` → 1, `AA` → 27).
+ *
+ * @param letters - Spreadsheet column letters.
+ * @returns The corresponding 1-based column number.
+ */
 const columnLetterToNumber = (letters: string): number => {
   let n = 0
   for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64)
   return n
 }
 
-/** Parse an A1 address into 1-based row/col. */
+/**
+ * Parse an A1 address into 1-based row/col.
+ *
+ * @param address - Cell address in A1 notation.
+ * @returns The 1-based row and column coordinates.
+ */
 const parseA1 = (address: string): { row: number; col: number } => {
   const m = /^([A-Za-z]+)(\d+)$/.exec(address.trim())
   if (!m) throw new Error(`invalid cell address "${address}" (expected A1 form)`)
@@ -294,7 +311,15 @@ const rebuild = (X: XlsxModule, wb: XlsxNS.WorkBook, name: string, aoa: unknown[
   wb.Sheets[name] = X.utils.aoa_to_sheet(aoa.length > 0 ? aoa : [[]])
 }
 
-/** Apply one structural op to the workbook in place; returns the change summary. */
+/**
+ * Apply one structural op to the workbook in place.
+ *
+ * @param X - SheetJS module used to read and rebuild sheets.
+ * @param wb - Workbook to edit.
+ * @param op - Structural operation identifier.
+ * @param args - Arguments for the selected operation.
+ * @returns Counts and warnings describing the edit.
+ */
 const applyEdit = (
   X: XlsxModule,
   wb: XlsxNS.WorkBook,

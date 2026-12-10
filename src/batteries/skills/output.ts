@@ -83,6 +83,8 @@ export interface SkillRetrievableOutput {
  * `third-party-private`; both third-party tiers pass through. Program output from a first-party
  * skill is still program output, never deployer-authored prose, so it never gets the first-party
  * envelope.
+ * @param tier - Skill-declared trust tier of the code producing this output.
+ * @returns Effective output tier, never more trusted than skill provenance.
  */
 export const floorOutputTier = (
   tier: SkillTrustTier | undefined
@@ -97,7 +99,11 @@ const mediaKindOf = (mimeType: string): MediaKind => {
   return 'document'
 }
 
-/** Documents can carry hidden instructions; other modalities are opaque-perceptual. */
+/**
+ * Documents can carry hidden instructions; other modalities are opaque-perceptual.
+ * @param kind - Media modality inferred from its MIME type.
+ * @returns Hazard classification applied to the resulting media.
+ */
 const hazardForKind = (kind: MediaKind): MediaModalityHazard =>
   kind === 'document' ? 'extractable-instructions' : 'opaque-perceptual'
 
@@ -114,6 +120,11 @@ const isRetrievableOutput = (value: unknown): value is SkillRetrievableOutput =>
 /**
  * Build a {@link Media} from a framework-agnostic bytes descriptor. The reader is created via
  * `ctx.storeMediaBytes`, so the tool never supplies a `MediaReader` and never imports ADK.
+ * @param out - Framework-neutral bytes and MIME descriptor returned by the skill tool.
+ * @param ctx - Dispatch context whose media store creates the backing reader.
+ * @param tier - Skill provenance used to floor the media trust tier.
+ * @param toolName - Tool name used for default filename and media source.
+ * @returns Core media primitive backed by the stored bytes.
  */
 const buildMedia = async (
   out: SkillBinaryOutput,
@@ -170,6 +181,11 @@ const buildMedia = async (
  *
  * The tier is floored (a skill can never elevate its output) and the id is an unguessable UUID so
  * injected content cannot forge the closing tag. Returns the acknowledgement for the model.
+ * @param out - Framework-neutral retrievable content and optional metadata.
+ * @param ctx - Dispatch context that persists the retrievable and its content.
+ * @param tier - Skill provenance used to floor the retrievable trust tier.
+ * @param toolName - Tool name used as default source and in validation errors.
+ * @returns Model-facing acknowledgement containing the stored record id.
  */
 const addRetrievable = async (
   out: SkillRetrievableOutput,
@@ -213,6 +229,13 @@ const addRetrievable = async (
  * Validate a raw skill-tool return and resolve it to a core-legal tool result, constructing typed
  * primitives from framework-agnostic descriptors host-side. `declared`, when the descriptor set it,
  * is enforced: a runtime shape that disagrees fails rather than being silently reinterpreted.
+ * @param o - Raw result, dispatch context, and declared output contract.
+ * @param o.raw - Value returned by the skill tool before host-side adaptation.
+ * @param o.ctx - Dispatch context used to store binary and retrievable content.
+ * @param o.toolName - Name used in output validation errors and provenance.
+ * @param o.trustTier - Skill trust tier that constrains output trust.
+ * @param o.declared - Optional expected output kind enforced against runtime shape.
+ * @returns Core-supported tool result, with descriptors converted to primitives.
  */
 export const resolveSkillToolOutput = async (o: {
   raw: unknown

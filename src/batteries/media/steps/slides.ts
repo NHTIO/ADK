@@ -44,7 +44,13 @@ const escapeXml = (value: string): string =>
 
 const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** Pure posix-style path resolution for zip entries (no node:path). */
+/**
+ * Pure posix-style path resolution for zip entries (no node:path).
+ *
+ * @param basePart - Archive part containing the relationship.
+ * @param relTarget - Relative relationship target.
+ * @returns The resolved archive entry path.
+ */
 const resolveZipPath = (basePart: string, relTarget: string): string => {
   const baseDir = basePart.split('/').slice(0, -1)
   const parts = [...baseDir, ...relTarget.split('/')]
@@ -116,7 +122,14 @@ const replaceSlideIdList = (presentationXml: string, tags: string[]): string =>
     `<p:sldIdLst>${tags.join('')}</p:sldIdLst>`
   )
 
-/** Resolve a slide by the frozen `slide=` rule: digits = 1-based index, otherwise title. */
+/**
+ * Resolve a slide by the frozen `slide=` rule: digits = 1-based index, otherwise title.
+ *
+ * @param verb - Operation name used in failures.
+ * @param entries - Presentation slides in document order.
+ * @param slideArg - Slide index or title, defaulting to the first slide.
+ * @returns The matching slide entry.
+ */
 const resolveSlide = (
   verb: string,
   entries: SlideEntry[],
@@ -176,7 +189,13 @@ const setSlideTitle = (slideXml: string, title: string): string => {
 
 // ── lifecycle ────────────────────────────────────────────────────────────────
 
-/** Acquire pptx bytes, converting ODP to PPTX via the engine registry. */
+/**
+ * Acquire pptx bytes, converting ODP to PPTX via the engine registry.
+ *
+ * @param ctx - Input presentation and configured conversion engines.
+ * @param verb - Operation name used in failures.
+ * @returns PPTX bytes ready for mutation.
+ */
 const acquirePptx = async (ctx: StepContext, verb: string): Promise<Uint8Array> => {
   const mime = ctx.payload.mimeType.toLowerCase().split(';')[0].trim()
   if (mime === MIME.PPTX) return ctx.payload.bytes
@@ -234,7 +253,12 @@ const withPresentation = async (
 
 // ── step implementations ─────────────────────────────────────────────────────
 
-/** `slides.add` — clone the last slide as a template, optionally retitle/position it. */
+/**
+ * `slides.add` — clone the last slide as a template, optionally retitle/position it.
+ *
+ * @param ctx - Presentation and new slide arguments.
+ * @returns The presentation with the cloned slide added.
+ */
 export const slidesAddStep: StepImpl = async (ctx) => {
   const verb = 'slides add'
   const at = argOf<number>(ctx.step, 'at')
@@ -277,7 +301,12 @@ export const slidesAddStep: StepImpl = async (ctx) => {
   })
 }
 
-/** `slides.update_text` — replace text in the first node or a named placeholder shape. */
+/**
+ * `slides.update_text` — replace text in the first node or a named placeholder shape.
+ *
+ * @param ctx - Presentation and text replacement arguments.
+ * @returns The presentation with the slide text updated.
+ */
 export const slidesUpdateTextStep: StepImpl = async (ctx) => {
   const verb = 'slides update_text'
   const text = argOf<string>(ctx.step, 'text') as string
@@ -317,7 +346,12 @@ export const slidesUpdateTextStep: StepImpl = async (ctx) => {
   })
 }
 
-/** `slides.update_table` — set table cell text by 1-based row/col. */
+/**
+ * `slides.update_table` — set table cell text by 1-based row/col.
+ *
+ * @param ctx - Presentation and table cell update arguments.
+ * @returns The presentation with the table updated.
+ */
 export const slidesUpdateTableStep: StepImpl = async (ctx) => {
   const verb = 'slides update_table'
   const updates = ctx.step.args.updates as MediaArgJson
@@ -359,7 +393,12 @@ export const slidesUpdateTableStep: StepImpl = async (ctx) => {
   })
 }
 
-/** `slides.update_image` — replace an image part's bytes with another media (`with=@id`). */
+/**
+ * `slides.update_image` — replace an image part's bytes with another media (`with=@id`).
+ *
+ * @param ctx - Presentation and reference to the replacement image.
+ * @returns The presentation with the image replaced.
+ */
 export const slidesUpdateImageStep: StepImpl = async (ctx) => {
   const verb = 'slides update_image'
   const ref = ctx.step.args.with as MediaRef
@@ -404,7 +443,12 @@ export const slidesUpdateImageStep: StepImpl = async (ctx) => {
   })
 }
 
-/** `slides.update_chart` — overwrite the chart's cached values in document order. */
+/**
+ * `slides.update_chart` — overwrite the chart's cached values in document order.
+ *
+ * @param ctx - Presentation and replacement chart values.
+ * @returns The presentation with its chart cache updated.
+ */
 export const slidesUpdateChartStep: StepImpl = async (ctx) => {
   const verb = 'slides update_chart'
   const data = ctx.step.args.data as MediaArgJson
@@ -437,7 +481,12 @@ export const slidesUpdateChartStep: StepImpl = async (ctx) => {
   })
 }
 
-/** `slides.delete` — remove slides by 1-based index (cannot remove all). */
+/**
+ * `slides.delete` — remove slides by 1-based index (cannot remove all).
+ *
+ * @param ctx - Presentation and slide indices to remove.
+ * @returns The presentation with the selected slides removed.
+ */
 export const slidesDeleteStep: StepImpl = async (ctx) => {
   const verb = 'slides delete'
   const slides = ctx.step.args.slides as number[]
@@ -477,7 +526,12 @@ export const slidesDeleteStep: StepImpl = async (ctx) => {
   })
 }
 
-/** `slides.reorder` — every slide exactly once, by 1-based index. */
+/**
+ * `slides.reorder` — every slide exactly once, by 1-based index.
+ *
+ * @param ctx - Presentation and desired slide order.
+ * @returns The reordered presentation.
+ */
 export const slidesReorderStep: StepImpl = async (ctx) => {
   const verb = 'slides reorder'
   const order = ctx.step.args.order as number[]
@@ -505,7 +559,12 @@ export const slidesReorderStep: StepImpl = async (ctx) => {
   })
 }
 
-/** `slides.duplicate` — copy a slide, optionally inserting at a position. */
+/**
+ * `slides.duplicate` — copy a slide, optionally inserting at a position.
+ *
+ * @param ctx - Presentation, source slide, and optional insertion position.
+ * @returns The presentation with the duplicated slide.
+ */
 export const slidesDuplicateStep: StepImpl = async (ctx) => {
   const verb = 'slides duplicate'
   const slide = argOf<number>(ctx.step, 'slide') as number
@@ -547,7 +606,12 @@ export const slidesDuplicateStep: StepImpl = async (ctx) => {
   })
 }
 
-/** Count slides in pptx bytes — exported for spec assertions. */
+/**
+ * Count slides in pptx bytes — exported for spec assertions.
+ *
+ * @param bytes - PPTX archive to inspect.
+ * @returns The number of slide entries in the presentation.
+ */
 export const countSlides = async (bytes: Uint8Array): Promise<number> => {
   const JSZip = await jszip()
   const zip = await JSZip.loadAsync(bytes)

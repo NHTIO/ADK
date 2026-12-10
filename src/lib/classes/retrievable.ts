@@ -158,6 +158,9 @@ export class Retrievable {
    *
    * @remarks
    * Uses {@link @nhtio/adk!isInstanceOf} for cross-realm safety.
+   *
+   * @param value - Candidate record to check.
+   * @returns Whether the value is a retrievable instance.
    */
   public static isRetrievable(value: unknown): value is Retrievable {
     return isInstanceOf(value, 'Retrievable', Retrievable)
@@ -203,6 +206,8 @@ export class Retrievable {
   #artifactConstructor: ArtifactConstructorResolver | undefined
 
   /**
+   * Creates a validated retrieved record with an explicit trust tier.
+   *
    * @param raw - The raw retrievable input validated against `rawRetrievableSchema`.
    * @throws {@link @nhtio/adk/exceptions!E_INVALID_INITIAL_RETRIEVABLE_VALUE} when `raw` does not satisfy the schema.
    */

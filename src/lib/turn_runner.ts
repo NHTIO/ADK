@@ -122,6 +122,8 @@ export class TurnRunner {
   #observabilityEmitter: TypedEventEmitter<TurnObservabilityEvents>
 
   /**
+   * Creates a turn runner with validated configuration and middleware pipelines.
+   *
    * @param config - Construction-time configuration validated against the turn-runner config schema.
    * @throws {@link @nhtio/adk!E_INVALID_TURN_RUNNER_CONFIG} when `config` does not satisfy the schema.
    */

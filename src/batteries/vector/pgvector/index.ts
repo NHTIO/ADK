@@ -51,7 +51,11 @@ const METRIC_TO_OPERATOR: Record<string, { op: string; opclass: string }> = {
   euclidean: { op: '<->', opclass: 'vector_l2_ops' },
 }
 
-/** Translate a neutral {@link VectorFilter} into a parameterized SQL `WHERE` fragment plus its bind params. */
+/**
+ * Translate a neutral {@link VectorFilter} into a parameterized SQL `WHERE` fragment plus its bind params.
+ * @param filter - Filter condition applied to the query.
+ * @returns The SQL predicate and its positional parameters.
+ */
 export const translatePgFilter = (filter: VectorFilter): { sql: string; params: unknown[] } => {
   const params: unknown[] = []
 
@@ -156,6 +160,9 @@ export const translatePgFilter = (filter: VectorFilter): { sql: string; params: 
   return { sql: walk(filter), params }
 }
 
+/**
+ * PostgreSQL vector store using pgvector distance operators and parameterized metadata filters.
+ */
 export class PgVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: true,
@@ -179,7 +186,10 @@ export class PgVectorStore extends BaseVectorStore {
     return this.options as PgVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }
@@ -245,7 +255,10 @@ export class PgVectorStore extends BaseVectorStore {
     this.#_txClient = null
   }
 
-  /** The active transaction client when inside a transaction, otherwise the connection pool. */
+  /**
+   * The active transaction client when inside a transaction, otherwise the connection pool.
+   * @returns The active transaction client or connected pool.
+   */
   get clientOrPool(): PoolOrClient {
     if (this.#_txClient) {
       return this.#_txClient

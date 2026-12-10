@@ -65,6 +65,9 @@ const lit = (value: string): string => `'${value.replace(/'/g, "''")}'`
 const vectorLiteral = (vector: number[]): string =>
   `[${vector.map((n) => (Number.isFinite(n) ? String(n) : '0')).join(', ')}]::FLOAT[${vector.length}]`
 
+/**
+ * In-process DuckDB vector store using the vss extension and one table per collection.
+ */
 export class DuckDBVectorStore extends BaseVectorStore {
   readonly capabilities: VectorStoreCapabilities = {
     transactions: true,
@@ -84,7 +87,10 @@ export class DuckDBVectorStore extends BaseVectorStore {
     return this.options as DuckDBVectorStoreOptions
   }
 
-  /** Static availability probe: whether this adapter's runtime driver can load in the current environment. */
+  /**
+   * Static availability probe: whether this adapter's runtime driver can load in the current environment.
+   * @returns Whether the runtime meets this adapter's availability requirements.
+   */
   static isAvailable(): boolean {
     return typeof process !== 'undefined'
   }

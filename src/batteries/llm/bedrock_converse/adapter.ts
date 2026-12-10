@@ -106,7 +106,12 @@ const estimateTokensOf = async (
 const computeChecksum = (tool: string, args: Record<string, unknown>): string =>
   sha256(`${tool}:${canonicalStringify(args)}`)
 
-/** Merge the three option layers, later winning. */
+/**
+ * Merge the three option layers, later winning.
+ *
+ * @param layers - Option layers in increasing precedence order.
+ * @returns The merged options with undefined values omitted.
+ */
 const mergeOptions = (
   ...layers: Array<Partial<BedrockConverseAdapterOptions> | undefined>
 ): Partial<BedrockConverseAdapterOptions> => {
@@ -118,7 +123,12 @@ const mergeOptions = (
   return out as Partial<BedrockConverseAdapterOptions>
 }
 
-/** Fill every injectable helper, preferring the caller's override. */
+/**
+ * Fill every injectable helper, preferring the caller's override.
+ *
+ * @param overrides - Caller-provided helper implementations.
+ * @returns The complete set of resolved helpers.
+ */
 const resolveHelpers = (
   overrides: Partial<BedrockConverseHelpers> | undefined
 ): BedrockConverseHelpers => {
@@ -182,6 +192,8 @@ export class BedrockConverseAdapter {
   readonly #baseline: BedrockConverseAdapterOptions
 
   /**
+   * Creates an adapter with validated baseline options.
+   *
    * @param options - Constructor-baseline options, re-validated each iteration after overrides merge.
    * @throws {@link E_INVALID_BEDROCK_CONVERSE_OPTIONS} when `options` is invalid.
    */
@@ -189,7 +201,12 @@ export class BedrockConverseAdapter {
     this.#baseline = validateOptions(options)
   }
 
-  /** Narrowing guard for cross-realm instances. */
+  /**
+   * Narrowing guard for cross-realm instances.
+   *
+   * @param value - Value to test for adapter identity.
+   * @returns Whether the value is a Bedrock Converse adapter.
+   */
   public static isBedrockConverseAdapter(value: unknown): value is BedrockConverseAdapter {
     return isInstanceOf(value, 'BedrockConverseAdapter', BedrockConverseAdapter)
   }
@@ -198,6 +215,7 @@ export class BedrockConverseAdapter {
    * Build a {@link DispatchExecutorFn} bound to the baseline plus optional executor-scope overrides.
    *
    * @param overrides - Higher precedence than the baseline, lower than `ctx.stash`.
+   * @returns An executor bound to the resolved options.
    */
   executor(overrides?: Partial<BedrockConverseAdapterOptions>): DispatchExecutorFn {
     const baseline = this.#baseline

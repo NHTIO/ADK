@@ -262,7 +262,11 @@ const validateSelectors = (
   return selected
 }
 
-/** Construct a development-editing pipeline. */
+/**
+ * Construct a development-editing pipeline.
+ * @param config - Root, sandbox services, execution gate, engine declarations, and resource limits.
+ * @returns Validated pipeline ready to acquire files and run development engines.
+ */
 export const createDevPipeline = async (config: DevPipelineConfig): Promise<DevPipeline> => {
   const { error: validationError } = configSchema.validate(config, { abortEarly: true })
   if (validationError) throw new E_INVALID_DEV_PIPELINE_CONFIG([validationError.message])

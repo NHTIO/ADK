@@ -80,13 +80,16 @@ export class TransformersJsSttAdapter {
   /**
    * Whether this battery is available. transformers.js is environment-neutral (Node + browser), so
    * this is `true` whenever the runtime can import the peer — there is no WebGPU requirement.
+   * @returns Always true; peer loading occurs only when a pipeline is requested.
    */
   public static isAvailable(): boolean {
     return true
   }
 
   /**
-   * @param options - Constructor options. Validated eagerly.
+   * Construct an STT adapter and validate its pipeline configuration.
+   * @param options - Model, decoding, and injectable pipeline settings.
+   * @returns Reusable adapter with lazy pipeline initialization.
    * @throws {@link @nhtio/adk/batteries!E_INVALID_TRANSFORMERS_JS_STT_OPTIONS} when invalid.
    */
   constructor(options: unknown) {
@@ -94,7 +97,10 @@ export class TransformersJsSttAdapter {
     this.#pipeline = this.#options.pipeline
   }
 
-  /** Instance availability probe (honours an injected `isAvailable`). */
+  /**
+   * Probe availability using the configured override when present.
+   * @returns Whether this adapter can load a transformers.js pipeline.
+   */
   isAvailable(): boolean {
     return (this.#options.isAvailable ?? TransformersJsSttAdapter.isAvailable)()
   }

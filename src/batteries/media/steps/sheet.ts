@@ -23,7 +23,13 @@ const fail = (verb: string, message: string): never => {
   throw new E_MEDIA_STEP_FAILED([verb, message])
 }
 
-/** Acquire bytes the edit dispatch can work on, normalizing to xlsx when necessary. */
+/**
+ * Acquire bytes the edit dispatch can work on, normalizing to xlsx when necessary.
+ *
+ * @param ctx - Input payload and configured engines.
+ * @param verb - Operation name used in failures.
+ * @returns Editable workbook bytes and their MIME type.
+ */
 const acquireEditable = async (
   ctx: StepContext,
   verb: string
@@ -60,7 +66,14 @@ const acquireEditable = async (
   return { bytes: ctx.payload.bytes, mimeType: MIME.XLSX }
 }
 
-/** Dispatch one `sheet.*` op through the registry's edit capability. */
+/**
+ * Dispatch one `sheet.*` op through the registry's edit capability.
+ *
+ * @param ctx - Input workbook, step arguments, and engines.
+ * @param verb - Operation name used in failures.
+ * @param op - Registry edit operation to invoke.
+ * @returns The edited workbook payload.
+ */
 const dispatchEdit = async (
   ctx: StepContext,
   verb: string,
@@ -97,14 +110,25 @@ const dispatchEdit = async (
   }
 }
 
-/** Pre-dispatch arg validation: keep the historical readable failures for malformed args. */
+/**
+ * Pre-dispatch arg validation: keep the historical readable failures for malformed args.
+ *
+ * @param verb - Operation name used in failures.
+ * @param value - Argument expected to be a non-empty array.
+ * @param message - Actionable error message for invalid input.
+ */
 const requireJsonArray = (verb: string, value: unknown, message: string): void => {
   if (!Array.isArray(value) || value.length === 0) fail(verb, message)
 }
 
 // ── step implementations ─────────────────────────────────────────────────────
 
-/** `sheet.add_rows` — insert rows before/after an index, or append. */
+/**
+ * `sheet.add_rows` — insert rows before/after an index, or append.
+ *
+ * @param ctx - Workbook and rows to insert.
+ * @returns The edited workbook.
+ */
 export const sheetAddRowsStep: StepImpl = async (ctx) => {
   const verb = 'sheet add_rows'
   const rows = ctx.step.args.rows
@@ -114,7 +138,12 @@ export const sheetAddRowsStep: StepImpl = async (ctx) => {
   return dispatchEdit(ctx, verb, 'sheet.add_rows')
 }
 
-/** `sheet.add_columns` — insert columns with headers or full descriptors. */
+/**
+ * `sheet.add_columns` — insert columns with headers or full descriptors.
+ *
+ * @param ctx - Workbook and column definitions.
+ * @returns The edited workbook.
+ */
 export const sheetAddColumnsStep: StepImpl = async (ctx) => {
   const verb = 'sheet add_columns'
   const headers = ctx.step.args.headers as string[] | undefined
@@ -123,7 +152,12 @@ export const sheetAddColumnsStep: StepImpl = async (ctx) => {
   return dispatchEdit(ctx, verb, 'sheet.add_columns')
 }
 
-/** `sheet.update_cells` — set cells by A1 address or row/col. Leading `=` writes a formula. */
+/**
+ * `sheet.update_cells` — set cells by A1 address or row/col. Leading `=` writes a formula.
+ *
+ * @param ctx - Workbook and cell updates.
+ * @returns The edited workbook.
+ */
 export const sheetUpdateCellsStep: StepImpl = async (ctx) => {
   const verb = 'sheet update_cells'
   requireJsonArray(
@@ -134,27 +168,57 @@ export const sheetUpdateCellsStep: StepImpl = async (ctx) => {
   return dispatchEdit(ctx, verb, 'sheet.update_cells')
 }
 
-/** `sheet.delete_rows` — delete 1-based rows (bottom-up so indices stay valid). */
+/**
+ * `sheet.delete_rows` — delete 1-based rows (bottom-up so indices stay valid).
+ *
+ * @param ctx - Workbook and row indices to delete.
+ * @returns The edited workbook.
+ */
 export const sheetDeleteRowsStep: StepImpl = async (ctx) =>
   dispatchEdit(ctx, 'sheet delete_rows', 'sheet.delete_rows')
 
-/** `sheet.delete_columns` — delete 1-based columns. */
+/**
+ * `sheet.delete_columns` — delete 1-based columns.
+ *
+ * @param ctx - Workbook and column indices to delete.
+ * @returns The edited workbook.
+ */
 export const sheetDeleteColumnsStep: StepImpl = async (ctx) =>
   dispatchEdit(ctx, 'sheet delete_columns', 'sheet.delete_columns')
 
-/** `sheet.rename_sheet` — rename by NAME (the server contract; index targeting is rejected). */
+/**
+ * `sheet.rename_sheet` — rename by NAME (the server contract; index targeting is rejected).
+ *
+ * @param ctx - Workbook and sheet rename arguments.
+ * @returns The edited workbook.
+ */
 export const sheetRenameSheetStep: StepImpl = async (ctx) =>
   dispatchEdit(ctx, 'sheet rename_sheet', 'sheet.rename_sheet')
 
-/** `sheet.add_sheet` — add a worksheet, optionally at a 1-based position. */
+/**
+ * `sheet.add_sheet` — add a worksheet, optionally at a 1-based position.
+ *
+ * @param ctx - Workbook and new sheet arguments.
+ * @returns The edited workbook.
+ */
 export const sheetAddSheetStep: StepImpl = async (ctx) =>
   dispatchEdit(ctx, 'sheet add_sheet', 'sheet.add_sheet')
 
-/** `sheet.remove_sheet` — remove by NAME (the server contract). */
+/**
+ * `sheet.remove_sheet` — remove by NAME (the server contract).
+ *
+ * @param ctx - Workbook and name of the sheet to remove.
+ * @returns The edited workbook.
+ */
 export const sheetRemoveSheetStep: StepImpl = async (ctx) =>
   dispatchEdit(ctx, 'sheet remove_sheet', 'sheet.remove_sheet')
 
-/** `sheet.reorder_sheets` — every sheet exactly once, by name or 1-based index. */
+/**
+ * `sheet.reorder_sheets` — every sheet exactly once, by name or 1-based index.
+ *
+ * @param ctx - Workbook and desired sheet order.
+ * @returns The edited workbook.
+ */
 export const sheetReorderSheetsStep: StepImpl = async (ctx) => {
   const verb = 'sheet reorder_sheets'
   requireJsonArray(
@@ -165,7 +229,12 @@ export const sheetReorderSheetsStep: StepImpl = async (ctx) => {
   return dispatchEdit(ctx, verb, 'sheet.reorder_sheets')
 }
 
-/** `sheet.transform_table` — rename/select/drop columns by header name. */
+/**
+ * `sheet.transform_table` — rename/select/drop columns by header name.
+ *
+ * @param ctx - Workbook and table transformation arguments.
+ * @returns The edited workbook.
+ */
 export const sheetTransformTableStep: StepImpl = async (ctx) => {
   const verb = 'sheet transform_table'
   // header_row defaults inside the engine; validate it is a number when present.

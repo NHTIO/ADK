@@ -37,6 +37,8 @@ import {
 /**
  * Normalise the `numbers`/`x`/`y` input to a `number[]`.
  *
+ * @param input - Untrusted tool argument expected to contain numeric samples.
+ * @returns Non-empty numeric array, or a descriptive validation error.
  * @remarks
  * The input schema is `validator.array().items(validator.number())`, which already rejects
  * `NaN`, `±Infinity`, and magnitudes `> Number.MAX_SAFE_INTEGER` before the handler runs — so by
