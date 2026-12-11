@@ -370,7 +370,7 @@
     "apache-arrow": "18.1.0",
     "arangojs": "^10.7.0",
     "audio-decode": "^3.12.0",
-    "baseline-browser-mapping": "^2.11.42",
+    "baseline-browser-mapping": "^2.11.43",
     "better-sqlite3": "^12.11.1",
     "case-anything": "^3.1.7",
     "chromadb": "^3.5.0",
