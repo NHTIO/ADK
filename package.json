@@ -429,7 +429,7 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.75.0",
     "typesense": "^3.3.0",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vitepress": "^1.6.4",
     "vitepress-plugin-llms": "^1.15.0",
     "vitepress-plugin-mermaid": "^2.0.17",
