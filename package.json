@@ -62,7 +62,7 @@
   "peerDependencies": {
     "@anthropic-ai/sandbox-runtime": ">=0.0.70 <0.1.0",
     "@anthropic-ai/sdk": "^0.137.0",
-    "@aws-sdk/client-s3vectors": "^3.1186.0",
+    "@aws-sdk/client-s3vectors": "^3.1187.0",
     "@clickhouse/client": "^1.25.0",
     "@toon-format/toon": "^4.4.0",
     "@duckdb/node-api": "^1.5.3-r.3",
@@ -123,7 +123,7 @@
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
     "wasmoon": "^1.16.0",
-    "weaviate-client": "^3.15.3"
+    "weaviate-client": "^3.15.4"
   },
   "peerDependenciesMeta": {
     "@anthropic-ai/sandbox-runtime": {
@@ -323,7 +323,7 @@
     "@anthropic-ai/sandbox-runtime": "^0.0.70",
     "@anthropic-ai/sdk": "0.137.0",
     "@arothuis/markdown-it-biblatex": "^2.1.0",
-    "@aws-sdk/client-s3vectors": "^3.1186.0",
+    "@aws-sdk/client-s3vectors": "^3.1187.0",
     "@clickhouse/client": "^1.25.0",
     "@duckdb/node-api": "1.5.3-r.3",
     "@elastic/elasticsearch": "^8.19.2",
@@ -394,7 +394,7 @@
     "jimp": "^1.7.0",
     "jiti": "^2.7.0",
     "jszip": "^3.10.2",
-    "keyword-extractor": "^0.3.2",
+    "keyword-extractor": "^0.3.4",
     "kysely": "^0.29.9",
     "madge": "^8.0.0",
     "mammoth": "^1.13.1",
@@ -435,7 +435,7 @@
     "vitepress-plugin-mermaid": "^2.0.17",
     "vitest": "^4.1.12",
     "vue": "^3.5.47",
-    "weaviate-client": "^3.15.3",
+    "weaviate-client": "^3.15.4",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
