@@ -523,7 +523,7 @@ const LITERT_BROWSER: MatrixEntry[] = [
     prompt: 'Describe this image in one sentence.',
     expect: { nonEmptyProse: true },
     expectBrowserLoadProbe: true,
-    note: 'GATE-ON-PROOF: does 0.13.1 WASM honor image content items + visionModalityEnabled? Records the finding.',
+    note: 'GATE-ON-PROOF: does 0.21.0 WASM honor image content items + visionModalityEnabled? Records the finding.',
   },
 ]
 

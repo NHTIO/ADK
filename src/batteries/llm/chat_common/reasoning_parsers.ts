@@ -2,12 +2,9 @@
  * Runtime-agnostic reasoning/thinking text parsers for text-only LLM batteries.
  *
  * @remarks
- * **Why this exists.** Text-only on-device runtimes (transformers.js, LiteRT-LM v0.13.1) emit a
- * reasoning model's chain-of-thought as **raw text inside the assistant message**, delimited in a
- * format specific to the model family — not as a structured `reasoning` field the way OpenAI-style
- * providers do (those are handled by `extractReasoningFields`). To surface that thinking as ADK
- * {@link @nhtio/adk!Thought}s rather than leaking `<think>…</think>` markup into the visible answer,
- * the battery must parse it out of the text.
+ * **Why this exists.** Some on-device models emit reasoning as family-specific raw text.
+ * These parsers surface it as ADK {@link @nhtio/adk!Thought}s even when the runtime also
+ * supports structured reasoning channels.
  *
  * Same shape as the tool-call parser layer: one parser per family, anchored on a literal marker, run
  * post-hoc. The bundled defaults cover the dominant conventions; `'auto'` tries them in order and a

@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSandbox } from '../../../../src/batteries/sandbox/manager'
 import { E_SANDBOX_POLICY_CONFLICT } from '../../../../src/batteries/sandbox/exceptions'
@@ -248,16 +251,24 @@ describe('foreign SRT sandbox adoption', () => {
   })
 
   it('takes allowGitConfig from foreign config when reproducing mandatory denies', async () => {
-    const denied = await foreign(['*'], false)
-    const deniedEntries = denied.effectivePolicy()!.mandatoryDeny.entries
-    expect(deniedEntries).toContain(`${process.cwd()}/.git/config`)
-
-    const allowed = await foreign(['*'], true)
-    const allowedEntries = allowed.effectivePolicy()!.mandatoryDeny.entries
-    expect(allowedEntries).not.toContain(`${process.cwd()}/.git/config`)
-    expect(deniedEntries.length).toBeGreaterThan(allowedEntries.length)
-    await denied.dispose()
-    await allowed.dispose()
+    const previous = process.cwd()
+    const cwd = mkdtempSync(join(tmpdir(), 'adk-foreign-git-'))
+    mkdirSync(join(cwd, '.git'))
+    try {
+      process.chdir(cwd)
+      const denied = await foreign(['*'], false)
+      const deniedEntries = denied.effectivePolicy()!.mandatoryDeny.literalEntries
+      expect(deniedEntries).toContain(`${cwd}/.git/config`)
+      const allowed = await foreign(['*'], true)
+      const allowedEntries = allowed.effectivePolicy()!.mandatoryDeny.literalEntries
+      expect(allowedEntries).not.toContain(`${cwd}/.git/config`)
+      expect(deniedEntries.length).toBeGreaterThan(allowedEntries.length)
+      await denied.dispose()
+      await allowed.dispose()
+    } finally {
+      process.chdir(previous)
+      rmSync(cwd, { recursive: true, force: true })
+    }
   })
 
   it('refuses to replace a LIVE session established by this process, before touching it', async () => {

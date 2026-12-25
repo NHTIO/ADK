@@ -75,13 +75,10 @@ export {
 } from './protocol'
 
 // ── Tiered codec (advanced/testing use) ─────────────────────────────────────────────────────────────
-export {
-  isEncoderAvailable,
-  registerEncodableClasses,
-  transfer,
-  type EncoderLoader,
-  type EncoderModule,
-} from './codec'
+export { isEncoderAvailable, registerEncodableClasses, transfer, type EncoderModule } from './codec'
+
+/** @internal */
+export type { EncoderLoader } from './codec'
 
 // ── Crash-escalation policy ──────────────────────────────────────────────────────────────────────────
 export {

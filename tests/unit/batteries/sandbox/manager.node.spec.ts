@@ -14,9 +14,23 @@ const rules = (patch: Partial<DerivedRules> = {}): DerivedRules => ({
     readGlobs: 'native',
     writeGlobs: 'native',
   },
-  read: { denyOnly: [], allowWithinDeny: [] },
-  write: { allowOnly: [], denyWithinAllow: [] },
-  mandatoryDeny: { form: 'glob', entries: [], allowGitConfig: false, searchDepth: 3 },
+  read: {
+    denyOnly: [],
+    allowWithinDeny: [],
+    literalDenyOnly: [],
+    literalAllowWithinDeny: [],
+    credentialDenyOnly: [],
+    ownAllowWithinDeny: [],
+    unlistableDenyDirs: [],
+  },
+  write: { allowOnly: [], denyWithinAllow: [], literalAllowOnly: [], literalDenyWithinAllow: [] },
+  mandatoryDeny: {
+    form: 'glob',
+    entries: [],
+    literalEntries: [],
+    allowGitConfig: false,
+    searchDepth: 3,
+  },
   filesystemDisabled: false,
   network: {
     disabled: false,
@@ -77,11 +91,204 @@ const setup = async (baseline = rules()) => {
 }
 
 describe('sandbox manager', () => {
+  it('checks credential, unlistable and own-read drift in both directions', async () => {
+    const empty = rules()
+    const variants = [
+      {
+        full: { ...empty, read: { ...empty.read, credentialDenyOnly: ['/x'] } },
+        restrictive: true,
+      },
+      {
+        full: { ...empty, read: { ...empty.read, unlistableDenyDirs: ['/x'] } },
+        restrictive: true,
+      },
+      {
+        full: { ...empty, read: { ...empty.read, ownAllowWithinDeny: ['/x'] } },
+        restrictive: false,
+      },
+    ]
+    for (const { full, restrictive } of variants) {
+      for (const [baseline, live, widening] of [
+        [empty, full, !restrictive],
+        [full, empty, restrictive],
+      ] as const) {
+        const state = await setup(baseline)
+        state.set(live)
+        const run = state.handle.run({
+          argv: ['true'],
+          cwd: '/',
+          policy: policy(),
+          correlationId: 'read-fields',
+        })
+        if (widening) await expect(run).rejects.toThrow('sandbox drift detected')
+        else await expect(run).resolves.toBeTruthy()
+        await state.handle.dispose()
+      }
+    }
+  })
+
+  it.each([
+    ['credential conflict', 'credentialDenyOnly', '/x/open', false, false],
+    ['unlistable conflict', 'unlistableDenyDirs', '/x/open', false, false],
+    ['disjoint exception', 'credentialDenyOnly', '/xy/open', false, true],
+    ['credential own exception', 'credentialDenyOnly', '/x/open', true, true],
+    ['unlistable own exception', 'unlistableDenyDirs', '/x/open', true, false],
+    ['glob exception', 'credentialDenyOnly', '/other/*', false, false],
+  ] as const)('checks admission for %s', async (_name, tier, exception, own, admitted) => {
+    const empty = rules()
+    const live = {
+      ...empty,
+      read: {
+        ...empty.read,
+        [tier]: ['/x'],
+        allowWithinDeny: [exception],
+        ownAllowWithinDeny: own ? [exception] : [],
+      },
+    }
+    const state = await setup(live)
+    try {
+      const request = createSandbox({
+        enforcer: state.enforcer,
+        policy: policy(
+          { denyRead: ['/x'], allowRead: [exception] },
+          { allowedDomains: ['foo.com'] }
+        ),
+      })
+      if (admitted) {
+        const accepted = await request
+        await accepted.dispose()
+      } else {
+        await expect(request).rejects.toThrow('conflicts with')
+      }
+    } finally {
+      await state.handle.dispose()
+    }
+  })
+
+  it('requires requested denies to cover credential and unlistable admission restrictions', async () => {
+    const empty = rules()
+    for (const read of [
+      { ...empty.read, credentialDenyOnly: ['/x'] },
+      { ...empty.read, unlistableDenyDirs: ['/x'] },
+    ]) {
+      const live = { ...empty, read }
+      const state = await setup(live)
+      await expect(
+        createSandbox({
+          enforcer: state.enforcer,
+          policy: policy({}, { allowedDomains: ['foo.com'] }),
+        })
+      ).rejects.toThrow('conflicts with')
+      const accepted = await createSandbox({
+        enforcer: state.enforcer,
+        policy: policy({ denyRead: ['/x'] }, { allowedDomains: ['foo.com'] }),
+      })
+      await accepted.dispose()
+      await state.handle.dispose()
+    }
+  })
+
+  it('detects removal and permits addition of ordinary read and write denies', async () => {
+    const empty = rules()
+    const populated = [
+      { ...empty, read: { ...empty.read, denyOnly: ['/x'] } },
+      { ...empty, write: { ...empty.write, denyWithinAllow: ['/x'] } },
+    ]
+    for (const full of populated) {
+      const state = await setup(full)
+      state.set(empty)
+      await expect(
+        state.handle.run({ argv: ['true'], cwd: '/', policy: policy(), correlationId: 'removed' })
+      ).rejects.toThrow('sandbox drift detected')
+      await state.handle.dispose()
+      const narrower = await setup(empty)
+      narrower.set(full)
+      await expect(
+        narrower.handle.run({ argv: ['true'], cwd: '/', policy: policy(), correlationId: 'added' })
+      ).resolves.toBeTruthy()
+      await narrower.handle.dispose()
+    }
+  })
+
+  it('detects literal widening but permits narrowing in each list', async () => {
+    const empty = rules()
+    const changes: Array<{ populated: DerivedRules; restrictive: boolean }> = [
+      {
+        populated: { ...empty, read: { ...empty.read, literalDenyOnly: ['/x'] } },
+        restrictive: true,
+      },
+      {
+        populated: { ...empty, read: { ...empty.read, literalAllowWithinDeny: ['/x'] } },
+        restrictive: false,
+      },
+      {
+        populated: { ...empty, write: { ...empty.write, literalAllowOnly: ['/x'] } },
+        restrictive: false,
+      },
+      {
+        populated: { ...empty, write: { ...empty.write, literalDenyWithinAllow: ['/x'] } },
+        restrictive: true,
+      },
+    ]
+    for (const { populated, restrictive } of changes) {
+      for (const [baseline, live, widening] of [
+        [empty, populated, !restrictive],
+        [populated, empty, restrictive],
+      ] as const) {
+        const state = await setup(baseline)
+        state.set(live)
+        const run = state.handle.run({
+          argv: ['true'],
+          cwd: '/',
+          policy: policy(),
+          correlationId: 'literal',
+        })
+        if (widening) await expect(run).rejects.toThrow('sandbox drift detected')
+        else await expect(run).resolves.toBeTruthy()
+        await state.handle.dispose()
+      }
+    }
+  })
+
+  it('requires requested ordinary denies to cover live literal denies on admission', async () => {
+    const empty = rules()
+    for (const axis of ['read', 'write'] as const) {
+      const live =
+        axis === 'read'
+          ? { ...empty, read: { ...empty.read, literalDenyOnly: ['/x'] } }
+          : { ...empty, write: { ...empty.write, literalDenyWithinAllow: ['/x'] } }
+      const state = await setup(live)
+      await expect(createSandbox({ enforcer: state.enforcer, policy: policy() })).rejects.toThrow(
+        'conflicts with'
+      )
+      const requested = axis === 'read' ? { denyRead: ['/x'] } : { denyWrite: ['/x'] }
+      const second = await createSandbox({
+        enforcer: state.enforcer,
+        policy: policy(requested, { allowedDomains: ['foo.com'] }),
+      })
+      await second.dispose()
+      await state.handle.dispose()
+    }
+  })
+
   it('enforces first-writer-wins, all subset directions, and fails closed on undecidable globs', async () => {
     const { handle, baseline, enforcer } = await setup(
       rules({
-        read: { denyOnly: ['/a', '/b'], allowWithinDeny: ['/a'] },
-        write: { allowOnly: ['/w'], denyWithinAllow: ['/secret'] },
+        read: {
+          denyOnly: ['/a', '/b'],
+          allowWithinDeny: ['/a'],
+          literalDenyOnly: [],
+          literalAllowWithinDeny: [],
+          credentialDenyOnly: [],
+          ownAllowWithinDeny: [],
+          unlistableDenyDirs: [],
+        },
+        write: {
+          allowOnly: ['/w'],
+          denyWithinAllow: ['/secret'],
+          literalAllowOnly: [],
+          literalDenyWithinAllow: [],
+        },
         network: {
           disabled: false,
           allowedDomains: ['foo.com', 'bar.com'],

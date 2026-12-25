@@ -107,8 +107,8 @@ importers:
         version: 1.16.0
     devDependencies:
       '@anthropic-ai/sandbox-runtime':
-        specifier: ^0.0.70
-        version: 0.0.70
+        specifier: ^0.0.84
+        version: 0.0.84
       '@anthropic-ai/sdk':
         specifier: 0.137.0
         version: 0.137.0(zod@4.6.7)
@@ -137,8 +137,8 @@ importers:
         specifier: ^0.42.1
         version: 0.42.1(@types/node@25.9.12)(apache-arrow@18.1.0)
       '@litert-lm/core':
-        specifier: 0.13.1
-        version: 0.13.1
+        specifier: 0.21.0
+        version: 0.21.0
       '@mlc-ai/web-llm':
         specifier: ^0.2.89
         version: 0.2.89
@@ -561,10 +561,15 @@ packages:
   '@antfu/install-pkg@2.1.0':
     resolution: {integrity: sha512-sdg9NxU3zR4Mnawfbc/x6GB5Wf17WYud5qOuEuxXjaKpYpMkISSJEjItGebXJ2bQ4DIcly4NYH23mtkGJjvKUw==}
 
-  '@anthropic-ai/sandbox-runtime@0.0.70':
-    resolution: {integrity: sha512-Pr0d3J3UyJISxvFxTOldchW3a8P/nAZiIV+nU9wIHoW5Ym1PM0XDPzWX8mMJsXWpnURzI+u3OdULiaucYZ9e2g==}
-    engines: {node: '>=20.11.0'}
+  '@anthropic-ai/sandbox-runtime@0.0.84':
+    resolution: {integrity: sha512-uwaZWMpoaZ8mqIsbCRwtsTMFi1eXcuKSZryjijvej63jb8y934KE3B9VMIAUZkpQOV2YECVjeJWNJccd5yz0Og==}
+    engines: {node: '>=22.12.0'}
     hasBin: true
+    peerDependencies:
+      '@microsoft/mxc-sdk': ^1.0.1
+    peerDependenciesMeta:
+      '@microsoft/mxc-sdk':
+        optional: true
 
   '@anthropic-ai/sdk@0.137.0':
     resolution: {integrity: sha512-YpEnbPz8kWF1BWthwUCnRhci7OvDLSUO8NFKoevoPkjNkK9CJeibZITgxr9vhqOP8Le61e5tNDHFTxw1dc6Png==}
@@ -2096,11 +2101,11 @@ packages:
   '@lenml/tokenizers@3.7.2':
     resolution: {integrity: sha512-tuap9T7Q80Czor8NHzxjlLNvxEX8MgFINzsBTV+lq1v7G+78YR3ZvBhmLsPHtgqExB4Q4kCJH6dhXOYWSLdHLw==}
 
-  '@litert-lm/core@0.13.1':
-    resolution: {integrity: sha512-oIMW23dlc06d86iiMwgdQFiym5LyOHkVd+5k8irNQj2OJT+rIWj3+Q289z6FKUmqK86uHLx/3rG689PaGfTUQQ==}
+  '@litert-lm/core@0.21.0':
+    resolution: {integrity: sha512-M/iVJujd5lLngyQ2cjhsA381Ooyax3IUQWn6Ec0bs5EOIHg0vt5/TPDCErcSQv3CClhvMz197McTbhUNkShc2w==}
 
-  '@litertjs/wasm-utils@2.6.0':
-    resolution: {integrity: sha512-rxARtl8owf+aPV2TsMiAClYDBaEDemML3PjrzBxIpGCvv6POswR7068Kt0sIkrK5XvKkY2Z+JLcm3a9CHmvuUg==}
+  '@litertjs/utils@2.6.0':
+    resolution: {integrity: sha512-eQCk6M2AadRXhPqVn0ax8g9Dgw790Q2cBXfkivBiuSWTUra68KSacglfdok96yKyxHcCDhQnm0wk+xLfNNIX3A==}
 
   '@mermaid-js/mermaid-mindmap@9.3.0':
     resolution: {integrity: sha512-IhtYSVBBRYviH1Ehu8gk69pMDF8DSRqXBRDMWrEfHoaMruHeaP2DXA3PBnuwsMaCdPQhlUUcy/7DBLAEIXvCAw==}
@@ -8593,7 +8598,7 @@ snapshots:
       package-manager-detector: 1.10.0
       tinyexec: 1.4.0
 
-  '@anthropic-ai/sandbox-runtime@0.0.70':
+  '@anthropic-ai/sandbox-runtime@0.0.84':
     dependencies:
       '@pondwader/socks5-server': 1.0.10
       commander: 12.1.0
@@ -10055,11 +10060,11 @@ snapshots:
 
   '@lenml/tokenizers@3.7.2': {}
 
-  '@litert-lm/core@0.13.1':
+  '@litert-lm/core@0.21.0':
     dependencies:
-      '@litertjs/wasm-utils': 2.6.0
+      '@litertjs/utils': 2.6.0
 
-  '@litertjs/wasm-utils@2.6.0': {}
+  '@litertjs/utils@2.6.0': {}
 
   '@mermaid-js/mermaid-mindmap@9.3.0':
     dependencies:

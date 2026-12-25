@@ -34,7 +34,9 @@ d('MongoDBVectorStore (integration)', () => {
     return vs
   }
 
+  // Each case waits for a fresh Atlas vectorSearch index, which can take over 5 seconds.
+  // The outer timeout covers all nine sequential cases at up to 30 seconds each.
   it('vector conformance', async () => {
-    await runVectorStoreConformance('MongoDBVectorStore', makeStore)
-  })
+    await runVectorStoreConformance('MongoDBVectorStore', makeStore, 3, { timeout: 30_000 })
+  }, 300_000)
 })

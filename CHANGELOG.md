@@ -15,6 +15,27 @@ you *when* you got it, not *what changed*: a `^` range will float across battery
 breaking changes, so pin an exact version if you need stability and read the entry before
 upgrading.
 
+## 2026-12-25
+
+### Changed
+
+- **LiteRT-LM 0.21 (breaking):** the `@litert-lm/core` peer is now exactly `0.21.0` (from `0.13.1`) (#57). Image and audio attachments are passed to the engine as bytes; unsupported media types follow `unsupportedMediaPolicy`. `LiteRtMessageContentItem` is `ContentPart`, `LiteRtTool` is `FunctionDeclaration`, `LiteRtToolParameters` is `Schema`, and `LiteRtLlmExecutorSettings` is a subset of `EngineSettings` with `maxNumTokens`, `backendConfig`, `samplerBackend` and `advancedSettings`. Native tool calls and reasoning channels are consumed when returned by the engine.
+- **Sandbox runtime minimum (breaking):** the `@anthropic-ai/sandbox-runtime` peer range is now `>=0.0.79 <0.1.0` (#57).
+- **Sandbox `DerivedRules` (breaking for custom enforcers):** added required read fields `literalDenyOnly`, `literalAllowWithinDeny`, `credentialDenyOnly`, `ownAllowWithinDeny` and `unlistableDenyDirs`; write fields `literalAllowOnly` and `literalDenyWithinAllow`; and mandatory-deny fields `literalEntries` and optional `anchor`.
+- **Relative sandbox rules:** the in-process check now resolves relative and `~` rules like sandbox-runtime. `**/secrets` covers the current directory only; use `/**/secrets` to cover the whole machine.
+
+### Fixed
+
+- LiteRT-LM streamed replies no longer lose text when a delta begins with the previous text.
+- Removed unresolved internal re-exports from published sandbox and isolation declarations.
+- LiteRT-LM streamed native tool-call updates with the same ID and name are merged before execution.
+- Sandbox read precedence now uses resolved rule kinds for trailing `/**` rules.
+- Sandbox admission now accounts for read exceptions overridden by live credential and unlistable rules.
+- Wildcard filesystem rules work with sandbox-runtime 0.0.80 and newer (closes #58).
+- Sandbox drift detection now compares file deny rules in the correct direction: removing a deny is reported as drift, while adding one is not.
+- The sandbox in-process check now resolves paths that do not exist yet through their parent directories, so symlinked directories are treated the same for new and existing files.
+- Published type declarations resolve under `moduleResolution: "NodeNext"` (closes #9).
+
 ## 2026-12-09
 
 ### Added

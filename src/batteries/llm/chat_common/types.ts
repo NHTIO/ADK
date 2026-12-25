@@ -354,9 +354,9 @@ export interface RawGenerationObservation {
    * `content`. If a tool call failed to parse, its source text is still here (the leak).
    */
   cleanedText: string
-  /** The reasoning/thinking traces the reasoning parser extracted (empty when none / not applicable). */
+  /** The reasoning/thinking traces surfaced by the adapter (empty when none / not applicable). */
   reasoning: ReadonlyArray<string>
-  /** The tool calls the tool-call parser extracted (empty when the model emitted none, or none parsed). */
+  /** The tool calls selected for execution (empty when the model emitted none, or none parsed). */
   toolCalls: ReadonlyArray<ParsedToolCall>
   /** Whether this generation streamed its prose to the consumer (vs. a single batch decode). */
   streamed: boolean

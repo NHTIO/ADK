@@ -43,19 +43,19 @@ describe('isolated LiteRT-LM-shaped engine refit', () => {
     const conversation = await engine.createConversation()
     const reply = await conversation.sendMessage('hello there world')
     expect(reply.content).toBe('fake-reply: 3 words')
-    await engine.delete()
+    await engine.close()
   })
 
   it('streams ordered deltas', async () => {
     const engine = await boot()
     const conversation = await engine.createConversation()
-    const reader = conversation.sendMessageStreaming('one two three').getReader()
+    const reader = conversation.sendMessageStream('one two three').getReader()
     const deltas: string[] = []
     for (let r = await reader.read(); !r.done; r = await reader.read()) {
       deltas.push(r.value.content as string)
     }
     expect(deltas).toEqual(['one', 'two', 'three'])
-    await engine.delete()
+    await engine.close()
   })
 
   it('fires onInitProgress during init', async () => {
@@ -65,7 +65,7 @@ describe('isolated LiteRT-LM-shaped engine refit', () => {
       onInitProgress: (r) => reports.push(r),
     })
     expect(reports.length).toBeGreaterThan(0)
-    await engine.delete()
+    await engine.close()
   })
 
   it('deviceLost -> recycle() -> engine still works', async () => {
@@ -78,7 +78,7 @@ describe('isolated LiteRT-LM-shaped engine refit', () => {
     const conversation = await engine.createConversation()
     const reply = await conversation.sendMessage('back online now')
     expect(reply.content).toBe('fake-reply: 3 words')
-    await engine.delete()
+    await engine.close()
   })
 })
 

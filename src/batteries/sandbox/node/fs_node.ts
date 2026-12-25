@@ -1,5 +1,6 @@
-import { resolve } from 'node:path'
-import { realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, resolve } from 'node:path'
+import { lstatSync, readlinkSync, realpathSync } from 'node:fs'
 import type { DerivedRules } from '../types'
 
 /**
@@ -12,17 +13,24 @@ import type { DerivedRules } from '../types'
  * matching `escape.ts`'s deep import of `quote()`: an absolute path would resolve only on the
  * machine that wrote it and would fail at runtime for every consumer of the published package.
  *
- * The module is safe to reach into — `sandbox-utils.js` imports only `os`/`path`/`fs`, so this
- * cannot pull upstream's bundled zod into a repo that has never depended on it.
- *
+ * @param importer - Imports a package-relative module; injectable for resolver tests.
  * @returns Upstream's `globToRegex`.
  */
-export const loadGlobToRegex = async (): Promise<(glob: string) => string> => {
-  const moduleName = '@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js'
-  const mod = (await import(moduleName)) as {
-    globToRegex: (glob: string) => string
+export const loadGlobToRegex = async (
+  importer: (location: string) => Promise<{ globToRegex?: unknown }> = (location) =>
+    import(location)
+): Promise<(glob: string) => string> => {
+  const locations = [
+    '@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js',
+    '@anthropic-ai/sandbox-runtime/dist/sandbox/glob-pattern.js',
+  ]
+  for (const location of locations) {
+    const mod = await importer(location)
+    if (typeof mod.globToRegex === 'function') return mod.globToRegex as (glob: string) => string
   }
-  return mod.globToRegex
+  throw new Error(
+    `@anthropic-ai/sandbox-runtime does not export globToRegex from ${locations.join(' or ')}`
+  )
 }
 
 /**
@@ -41,7 +49,7 @@ export const loadGlobToRegex = async (): Promise<(glob: string) => string> => {
  * compensating controls are the mandatory gate and a narrow `writeRoot`.
  */
 export type FsNode = {
-  /** Whether a read of `path` is permitted. Reads default to ALLOW; `allowRead` wins inside `denyRead`. */
+  /** Reads default to allow; an allowance inside a deny reopens it unless a more specific deny applies. */
   canRead(path: string): boolean
   /** Whether a write to `path` is permitted. Writes default to DENY; `denyWrite` wins inside `allowWrite`, and the mandatory-deny set applies on top. */
   canWrite(path: string): boolean
@@ -50,7 +58,7 @@ export type FsNode = {
 const under = (path: string, rule: string): boolean =>
   rule === '/' ? path.startsWith('/') : path === rule || path.startsWith(`${rule}/`)
 /**
- * Compiled-glob cache, keyed by the raw rule.
+ * Compiled-glob cache, keyed by polarity and compiled pattern.
  *
  * @remarks
  * `canRead`/`canWrite` are synchronous and run per path, so upstream's matcher is compiled once per
@@ -59,6 +67,30 @@ const under = (path: string, rule: string): boolean =>
  * order in character class"*).
  */
 const globCache = new Map<string, RegExp | null>()
+
+/**
+ * Resolve the upstream restrictive compiler when it is exported.
+ * @param importer - Imports an upstream module.
+ * @returns The restrictive compiler exported by the installed runtime.
+ */
+export const loadDenyGlobRegex = async (
+  importer: (location: string) => Promise<{ globToRegex?: unknown; denyGlobRegex?: unknown }> = (
+    location
+  ) => import(location)
+): Promise<(glob: string) => string> => {
+  const locations = [
+    '@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-utils.js',
+    '@anthropic-ai/sandbox-runtime/dist/sandbox/glob-pattern.js',
+  ]
+  for (const location of locations) {
+    const mod = await importer(location)
+    if (typeof mod.denyGlobRegex === 'function')
+      return mod.denyGlobRegex as (glob: string) => string
+  }
+  throw new Error(
+    `@anthropic-ai/sandbox-runtime does not export denyGlobRegex from ${locations.join(' or ')}`
+  )
+}
 
 /**
  * Compile every glob-bearing rule through upstream's own `globToRegex`.
@@ -71,16 +103,35 @@ const globCache = new Map<string, RegExp | null>()
  * synchronous fallback was the only path production ever took.
  *
  * @param rules - Raw rule strings from the derived lists.
+ * @param subtreeDenies - Whether the upstream profile extends deny globs to descendants.
  */
-export const primeGlobMatcher = async (rules: Iterable<string>): Promise<void> => {
+export const primeGlobMatcher = async (
+  rules: Iterable<string>,
+  subtreeDenies = true
+): Promise<void> => {
   const globToRegex = await loadGlobToRegex()
-  for (const rule of rules) {
-    if (!containsGlobChars(rule) || globCache.has(rule)) continue
-    try {
-      globCache.set(rule, new RegExp(globToRegex(rule)))
-    } catch {
-      globCache.set(rule, null)
-    }
+  const denyGlobRegex = subtreeDenies ? await loadDenyGlobRegex() : undefined
+  for (const raw of rules) {
+    if (!containsGlobChars(raw)) continue
+    const entry = resolvePolicyRule(raw)
+    const patterns = entry.glob ? new Set([raw, entry.pattern]) : new Set([raw])
+    for (const rule of patterns)
+      for (const polarity of ['restrictive', 'permissive'] as const) {
+        const key = `${polarity}:${rule}`
+        const pattern =
+          polarity === 'restrictive' && subtreeDenies && rule.endsWith('/**')
+            ? rule.slice(0, -3)
+            : rule
+        try {
+          const source =
+            polarity === 'restrictive' && denyGlobRegex
+              ? denyGlobRegex(pattern)
+              : globToRegex(pattern)
+          globCache.set(key, compileGlobFallback(pattern) ? new RegExp(source) : null)
+        } catch {
+          globCache.set(key, null)
+        }
+      }
   }
 }
 
@@ -153,6 +204,98 @@ const compileGlobFallback = (rule: string): RegExp | null => {
 const containsGlobChars = (rule: string): boolean =>
   rule.includes('*') || rule.includes('?') || rule.includes('[') || rule.includes(']')
 
+/** Resolve a path as the evaluator resolves candidate filesystem paths.
+ * @param value - Path to resolve.
+ * @returns Canonical absolute path, including unresolved suffixes.
+ * @throws If a path cannot be inspected or exceeds the symlink limit.
+ */
+const canonical = (value: string): string => {
+  let pending = resolve(value)
+  const suffix: string[] = []
+  let links = 0
+  for (;;) {
+    try {
+      const info = lstatSync(pending)
+      if (info.isSymbolicLink()) {
+        if (++links > 40) throw new Error('Too many symbolic links')
+        pending = resolve(dirname(pending), readlinkSync(pending))
+        continue
+      }
+      return resolve(realpathSync(pending), ...suffix).replaceAll('\\', '/')
+    } catch (error) {
+      if (typeof error !== 'object' || error === null || !('code' in error)) throw error
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error
+      const parent = dirname(pending)
+      if (parent === pending) throw error
+      suffix.unshift(basename(pending))
+      pending = parent
+    }
+  }
+}
+
+/** Resolve the longest usable rule prefix while retaining inaccessible suffixes.
+ * @param value - Absolute or relative policy path.
+ * @returns The best resolved spelling and the original absolute spelling.
+ */
+const ruleSpellings = (value: string): string[] => {
+  const original = resolve(value).replaceAll('\\', '/')
+  let prefix = original
+  const suffix: string[] = []
+  for (;;) {
+    try {
+      return [...new Set([resolve(canonical(prefix), ...suffix), original])]
+    } catch {
+      const parent = dirname(prefix)
+      if (parent === prefix) return [original]
+      suffix.unshift(basename(prefix))
+      prefix = parent
+    }
+  }
+}
+
+/** Resolve a raw policy spelling without interpreting the cwd or home as glob syntax.
+ * @param raw - Rule as supplied by the policy.
+ * @param literal - Whether the list explicitly treats this rule as a literal.
+ * @param polarity - Whether resolving a link may broaden an allowance.
+ * @returns A resolved literal or a glob anchored at a resolved directory.
+ */
+const resolvePolicyRule = (
+  raw: string,
+  literal = false,
+  polarity: RuleListPolarity = 'restrictive'
+): { glob: false; path: string } | { glob: true; anchor: string; pattern: string } => {
+  const resolveRulePath = (value: string): string => {
+    const original = resolve(value).replaceAll('\\', '/')
+    if (polarity === 'restrictive') return ruleSpellings(original)[0]
+    let real: string
+    try {
+      real = realpathSync(original).replaceAll('\\', '/')
+    } catch (error) {
+      if (typeof error !== 'object' || error === null || !('code' in error)) throw error
+      return original
+    }
+    if (original === real) return real
+    const systemAlias = original.startsWith('/tmp/') || original.startsWith('/var/')
+    const equivalent = systemAlias ? `/private${original}` : original
+    if (real === equivalent || real.startsWith(`${original}/`) || real.startsWith(`${equivalent}/`))
+      return real
+    return original
+  }
+  const expand = (value: string): string =>
+    value === '~' ? homedir() : value.startsWith('~/') ? `${homedir()}/${value.slice(2)}` : value
+  const spelling = !literal && raw.endsWith('/**') ? raw.slice(0, -3) || '/' : raw
+  if (literal || !containsGlobChars(spelling))
+    return { glob: false, path: resolveRulePath(expand(spelling)) }
+  const first = spelling.search(/[*?\[\]]/)
+  const slash = spelling.lastIndexOf('/', first)
+  const base = slash < 0 ? '.' : slash === 0 ? '/' : spelling.slice(0, slash)
+  return {
+    glob: true,
+    anchor: resolveRulePath(expand(base)),
+    pattern: slash < 0 ? `/${spelling}` : spelling.slice(slash),
+  }
+}
+
 /**
  * Match one path against one rule.
  *
@@ -179,12 +322,16 @@ const containsGlobChars = (rule: string): boolean =>
  * @returns `true` when the rule covers the path.
  */
 const matches = (path: string, rule: string, polarity: RuleListPolarity): boolean => {
+  if (polarity === 'restrictive' && under(path, rule)) return true
   if (!containsGlobChars(rule)) return under(path, rule)
-  let compiled = globCache.get(rule)
+  const key = `${polarity}:${rule}`
+  let compiled = globCache.get(key)
   if (compiled === undefined) {
-    // Never primed: translate synchronously, preserving upstream's replacement ORDER, and memoise.
-    compiled = compileGlobFallback(rule)
-    globCache.set(rule, compiled)
+    const pattern = polarity === 'restrictive' && rule.endsWith('/**') ? rule.slice(0, -3) : rule
+    compiled = compileGlobFallback(pattern)
+    if (compiled && polarity === 'restrictive')
+      compiled = new RegExp(`${compiled.source.slice(0, -1)}(/.*)?$`)
+    globCache.set(key, compiled)
   }
   // Uncompilable (e.g. the out-of-order class `[z-a]`): refuse on a deny list, do not grant on an
   // allow list. A rule we cannot evaluate is one we must refuse to permit around.
@@ -203,18 +350,49 @@ const listMatch = (path: string, rules: readonly string[], polarity: RuleListPol
  * @returns An in-process filesystem policy evaluator.
  */
 export const createFsNode = (rules: DerivedRules): FsNode => {
-  const canonical = (value: string): string => {
-    try {
-      return realpathSync(resolve(value)).replaceAll('\\', '/')
-    } catch {
-      return resolve(value).replaceAll('\\', '/')
+  const policyMatch = (
+    path: string,
+    raw: string,
+    polarity: RuleListPolarity,
+    literal = false
+  ): boolean => {
+    const entry = resolvePolicyRule(raw, literal, polarity)
+    const spelling = resolvePolicyRule(raw, literal, 'permissive')
+    if (!entry.glob) {
+      return (
+        under(path, entry.path) ||
+        (polarity === 'restrictive' && !spelling.glob && under(path, spelling.path))
+      )
     }
+    const anchors =
+      polarity === 'restrictive' && spelling.glob
+        ? [...new Set([entry.anchor, spelling.anchor])]
+        : [entry.anchor]
+    return anchors.some((anchor) => {
+      if (!under(path, anchor)) return false
+      const relative = anchor === '/' ? (path === '/' ? '' : path) : path.slice(anchor.length)
+      return matches(relative, entry.pattern, polarity)
+    })
   }
+  const literalMatch = (path: string, entries: readonly string[]): boolean =>
+    entries.some((entry) => ruleSpellings(entry).some((spelling) => under(path, spelling)))
+  const policyLiteralMatch = (
+    path: string,
+    entries: readonly string[],
+    polarity: RuleListPolarity
+  ): boolean => entries.some((entry) => policyMatch(path, entry, polarity, true))
   const mandatory = (path: string): boolean => {
     if (rules.filesystemDisabled) return false
-    if (rules.mandatoryDeny.form === 'glob')
-      return listMatch(path, rules.mandatoryDeny.entries, 'restrictive')
-    return rules.mandatoryDeny.entries.some((entry) => {
+    if (rules.mandatoryDeny.form === 'glob') {
+      if (literalMatch(path, rules.mandatoryDeny.literalEntries)) return true
+      const anchors = rules.mandatoryDeny.anchor ? ruleSpellings(rules.mandatoryDeny.anchor) : ['']
+      return anchors.some((anchor) => {
+        if (anchor && !under(path, anchor)) return false
+        const candidate = anchor ? path.slice(anchor.length).replace(/^\//, '') : path
+        return listMatch(candidate, rules.mandatoryDeny.entries, 'restrictive')
+      })
+    }
+    return [...rules.mandatoryDeny.entries, ...rules.mandatoryDeny.literalEntries].some((entry) => {
       const lowerEntry = entry.toLowerCase()
       if (DANGEROUS_FILES.some((file) => file === lowerEntry))
         return path.toLowerCase().endsWith(`/${lowerEntry}`) || path.toLowerCase() === lowerEntry
@@ -226,26 +404,90 @@ export const createFsNode = (rules: DerivedRules): FsNode => {
       return under(foldedPath, lowerEntry)
     })
   }
-  return {
+  const evaluator: FsNode = {
     canRead: (raw) => {
       if (rules.filesystemDisabled) return true
-      const path = canonical(raw)
-      return (
-        !listMatch(path, rules.read.denyOnly, 'restrictive') ||
-        listMatch(path, rules.read.allowWithinDeny, 'permissive')
-      )
+      let path: string
+      try {
+        path = canonical(raw)
+      } catch {
+        return false
+      }
+      if (policyLiteralMatch(path, rules.read.unlistableDenyDirs, 'restrictive')) return false
+      const denies = [
+        ...rules.read.denyOnly.map((rule) => ({
+          rule,
+          literal: false,
+          credential: rules.read.credentialDenyOnly.includes(rule),
+        })),
+        ...rules.read.literalDenyOnly.map((rule) => ({ rule, literal: true, credential: false })),
+        ...rules.read.credentialDenyOnly
+          .filter((rule) => !rules.read.denyOnly.includes(rule))
+          .map((rule) => ({ rule, literal: false, credential: true })),
+      ]
+      const allows = [
+        ...rules.read.allowWithinDeny.map((rule) => ({ rule, literal: false })),
+        ...rules.read.literalAllowWithinDeny.map((rule) => ({ rule, literal: true })),
+      ]
+      const own = rules.read.ownAllowWithinDeny.map((rule) => ({ rule, literal: true }))
+      const match = (
+        entry: { rule: string; literal: boolean },
+        value: string,
+        polarity: RuleListPolarity
+      ): boolean => policyMatch(value, entry.rule, polarity, entry.literal)
+      const sample = (
+        entry: { rule: string; literal: boolean },
+        polarity: RuleListPolarity
+      ): string => {
+        const resolved = resolvePolicyRule(entry.rule, entry.literal, polarity)
+        return resolved.glob
+          ? `${resolved.anchor === '/' ? '' : resolved.anchor}${resolved.pattern.replace(/\[[^\]]*\]|[*?]+/g, 'x')}`
+          : resolved.path
+      }
+      const matching = denies.filter((entry) => match(entry, path, 'restrictive'))
+      if (matching.length === 0) return true
+      if (!allows.some((entry) => match(entry, path, 'permissive'))) return false
+      return matching.every((deny) => {
+        const glob = resolvePolicyRule(deny.rule, deny.literal, 'restrictive').glob
+        if (deny.credential)
+          return own.some(
+            (allow) =>
+              match(allow, path, 'permissive') &&
+              match(deny, sample(allow, 'permissive'), 'restrictive')
+          )
+        if (glob)
+          return allows.some(
+            (allow) =>
+              match(allow, path, 'permissive') &&
+              match(deny, sample(allow, 'permissive'), 'restrictive')
+          )
+        return !allows.some(
+          (allow) =>
+            !resolvePolicyRule(allow.rule, allow.literal, 'permissive').glob &&
+            under(sample(deny, 'restrictive'), sample(allow, 'permissive')) &&
+            sample(deny, 'restrictive') !== sample(allow, 'permissive')
+        )
+      })
     },
     canWrite: (raw) => {
       if (rules.filesystemDisabled) return true
-      const path = canonical(raw)
+      let path: string
+      try {
+        path = canonical(raw)
+      } catch {
+        return false
+      }
       if (
-        !listMatch(path, rules.write.allowOnly, 'permissive') ||
-        listMatch(path, rules.write.denyWithinAllow, 'restrictive')
+        (!rules.write.allowOnly.some((rule) => policyMatch(path, rule, 'permissive')) &&
+          !policyLiteralMatch(path, rules.write.literalAllowOnly, 'permissive')) ||
+        rules.write.denyWithinAllow.some((rule) => policyMatch(path, rule, 'restrictive')) ||
+        policyLiteralMatch(path, rules.write.literalDenyWithinAllow, 'restrictive')
       )
         return false
       return !mandatory(path)
     },
   }
+  return evaluator
 }
 
 /**
@@ -255,9 +497,16 @@ export const createFsNode = (rules: DerivedRules): FsNode => {
  * @param input.read - Read-access restrictions from the sandbox profile.
  * @param input.read.denyOnly - Paths denied for reads unless explicitly allowed.
  * @param input.read.allowWithinDeny - Paths permitted within otherwise denied read locations.
+ * @param input.read.literalDenyOnly - Literal paths denied for reads.
+ * @param input.read.literalAllowWithinDeny - Literal read exceptions.
+ * @param input.read.credentialDenyOnly - Credential paths that ordinary allows cannot reopen.
+ * @param input.read.ownAllowWithinDeny - Library-owned credential exceptions.
+ * @param input.read.unlistableDenyDirs - Denied directories with incomplete expansion.
  * @param input.write - Write-access restrictions from the sandbox profile.
  * @param input.write.allowOnly - Paths permitted for writes.
  * @param input.write.denyWithinAllow - Paths denied within otherwise writable locations.
+ * @param input.write.literalAllowOnly - Literal paths permitted for writes.
+ * @param input.write.literalDenyWithinAllow - Literal write exceptions.
  * @param input.filesystemDisabled - Whether filesystem access is disabled.
  * @param input.network - Network-access restrictions from the sandbox profile.
  * @param input.network.disabled - Whether network access is disabled.
@@ -265,7 +514,9 @@ export const createFsNode = (rules: DerivedRules): FsNode => {
  * @param input.network.deniedDomains - Network domains blocked by the profile.
  * @param input.mandatoryDeny - Additional paths denied by the platform policy.
  * @param input.mandatoryDeny.form - Shape of the mandatory-deny configuration.
- * @param input.mandatoryDeny.entries - Paths to deny regardless of ordinary rules.
+ * @param input.mandatoryDeny.entries - Patterns to deny regardless of ordinary rules.
+ * @param input.mandatoryDeny.literalEntries - Literal paths to deny.
+ * @param input.mandatoryDeny.anchor - Literal anchor for relative patterns.
  * @param input.mandatoryDeny.allowGitConfig - Whether Git configuration remains accessible.
  * @param input.mandatoryDeny.searchDepth - Maximum depth used when reproducing search restrictions.
  * @param input.mandatoryDeny.dotGitWasDirectory - Whether the workspace Git metadata was a directory.
@@ -273,8 +524,21 @@ export const createFsNode = (rules: DerivedRules): FsNode => {
  */
 export const derivedRulesFromSrt = (input: {
   platform: 'darwin' | 'linux'
-  read: { denyOnly: readonly string[]; allowWithinDeny?: readonly string[] }
-  write: { allowOnly: readonly string[]; denyWithinAllow: readonly string[] }
+  read: {
+    denyOnly: readonly string[]
+    allowWithinDeny?: readonly string[]
+    literalDenyOnly?: readonly string[]
+    literalAllowWithinDeny?: readonly string[]
+    credentialDenyOnly?: readonly string[]
+    ownAllowWithinDeny?: readonly string[]
+    unlistableDenyDirs?: readonly string[]
+  }
+  write: {
+    allowOnly: readonly string[]
+    denyWithinAllow: readonly string[]
+    literalAllowOnly?: readonly string[]
+    literalDenyWithinAllow?: readonly string[]
+  }
   filesystemDisabled?: boolean
   network?: {
     /** OURS, not upstream's: `true` only when WE constructed the session in disabled mode. */
@@ -285,6 +549,8 @@ export const derivedRulesFromSrt = (input: {
   mandatoryDeny?: {
     form: 'glob' | 'expanded-paths'
     entries: readonly string[]
+    literalEntries: readonly string[]
+    anchor?: string
     allowGitConfig: boolean
     searchDepth: number
     dotGitWasDirectory?: boolean
@@ -299,14 +565,22 @@ export const derivedRulesFromSrt = (input: {
   read: {
     denyOnly: [...input.read.denyOnly],
     allowWithinDeny: [...(input.read.allowWithinDeny ?? [])],
+    literalDenyOnly: [...(input.read.literalDenyOnly ?? [])],
+    literalAllowWithinDeny: [...(input.read.literalAllowWithinDeny ?? [])],
+    credentialDenyOnly: [...(input.read.credentialDenyOnly ?? [])],
+    ownAllowWithinDeny: [...(input.read.ownAllowWithinDeny ?? [])],
+    unlistableDenyDirs: [...(input.read.unlistableDenyDirs ?? [])],
   },
   write: {
     allowOnly: [...input.write.allowOnly],
     denyWithinAllow: [...input.write.denyWithinAllow],
+    literalAllowOnly: [...(input.write.literalAllowOnly ?? [])],
+    literalDenyWithinAllow: [...(input.write.literalDenyWithinAllow ?? [])],
   },
   mandatoryDeny: input.mandatoryDeny ?? {
     form: input.platform === 'linux' ? 'expanded-paths' : 'glob',
     entries: [],
+    literalEntries: [],
     allowGitConfig: false,
     searchDepth: 3,
   },
@@ -360,9 +634,9 @@ export const DANGEROUS_DIRECTORIES = [
  *
  * @remarks
  * THIS IS OUR REPRODUCTION, NOT SRT'S OUTPUT, and the distinction bounds what any check built on it
- * can prove. SRT exposes no function for this set: it is injected at PROFILE GENERATION,
- * `linuxGetMandatoryDenyPaths` is a non-exported local, and `macGetMandatoryDenyPatterns` is not
- * re-exported from the package index. So the entries are re-derived here with the same lists upstream
+ * can prove. The set is injected at profile generation: Linux's helper is not exported, and macOS
+ * exposes either a pattern or an entry helper only through its internal module. The entries are
+ * re-derived here with the same lists upstream
  * uses — which is why the constant-parity test diffs those lists directly, and why a drift check over
  * this axis proves only "our inputs did not change", never "our reproduction still matches SRT".
  *
@@ -386,26 +660,27 @@ export const DANGEROUS_DIRECTORIES = [
  * @param options.allowGitConfig - Whether Git configuration remains accessible.
  * @param options.platform - Operating system whose SRT rules are being reproduced.
  * @param options.dotGitIsDirectory - Whether the workspace `.git` entry is a directory.
- * @returns The reproduced entries, in the platform's own form.
+ * @returns Literal paths and glob patterns for the selected layout.
  */
 export const reproduceMandatoryDeny = (options: {
   cwd: string
   allowGitConfig: boolean
   platform?: 'darwin' | 'linux'
   dotGitIsDirectory?: boolean
-}): string[] => {
+}): { entries: string[]; literalEntries: string[]; anchor?: string } => {
   const platform = options.platform ?? (process.platform === 'linux' ? 'linux' : 'darwin')
   const entries: string[] = []
+  const literalEntries: string[] = []
   // FILES: the cwd-resolved path, plus a bare a subtree subtree glob on macOS.
   for (const name of DANGEROUS_FILES) {
-    entries.push(resolve(options.cwd, name))
+    literalEntries.push(resolve(options.cwd, name))
     if (platform === 'darwin') entries.push(`**/${name}`)
   }
   // DIRECTORIES: upstream's subtree glob ends in `/**` — the directory's CONTENTS, not the directory
   // name. Emitting a bare `**/.vscode` (as an earlier revision did) fails to cover anything inside it
   // while adding an entry upstream never had, so the reproduction was both over- and under-inclusive.
   for (const name of DANGEROUS_DIRECTORIES) {
-    entries.push(resolve(options.cwd, name))
+    literalEntries.push(resolve(options.cwd, name))
     if (platform === 'darwin') entries.push(`**/${name}/**`)
   }
   // `.git/hooks` is denied unconditionally; `.git/config` only when `allowGitConfig` is false. Their
@@ -420,8 +695,12 @@ export const reproduceMandatoryDeny = (options: {
     // On Linux the workspace-ROOT entry exists only when `.git` is a real directory: in a worktree it
     // is a FILE, and denying it would make bubblewrap fail.
     if (platform === 'darwin' || options.dotGitIsDirectory === true)
-      entries.push(resolve(options.cwd, suffix))
+      literalEntries.push(resolve(options.cwd, suffix))
     if (platform === 'darwin') entries.push(isDirectory ? `**/${suffix}/**` : `**/${suffix}`)
   }
-  return entries
+  return {
+    entries,
+    literalEntries,
+    ...(platform === 'darwin' ? { anchor: options.cwd } : {}),
+  }
 }

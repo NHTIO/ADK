@@ -17,6 +17,7 @@
 import { Media } from '@nhtio/adk/common'
 import { SpooledArtifact } from '@nhtio/adk/common'
 import { E_UNSUPPORTED_MEDIA_MODALITY } from './exceptions'
+import { LITERT_IMAGE_MIME_TYPES, LITERT_AUDIO_MIME_TYPES } from './provider_constants'
 import {
   neutraliseDeveloperRulesTag,
   sanitizeMimeType,
@@ -104,7 +105,7 @@ export {
 } from '../chat_common/helpers'
 
 // Re-export the shared text-parser layer so consumers import everything from this battery's barrel.
-// LiteRT-LM (v0.13.1) is text-only: tool calls + reasoning arrive as text in `content`, parsed here.
+// Text-form tool calls and reasoning are parsed when the model does not emit native fields.
 export * from '../chat_common/tool_parsers'
 export * from '../chat_common/reasoning_parsers'
 export * from '../chat_common/lifecycle'
@@ -113,6 +114,40 @@ export * from '../chat_common/generation'
 export * from '../chat_common/gpu_budget'
 
 // ── LiteRT-native mappers ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * Translate the shared JSON schema into LiteRT's supported schema subset.
+ *
+ * @param schema - Shared tool parameter schema.
+ * @returns A LiteRT schema with unsupported keywords preserved in descriptions.
+ */
+const toLiteRtSchema = (schema: JsonSchema): NonNullable<LiteRtTool['parameters']> => {
+  const { type, description, properties, required, items, enum: values, ...other } = schema
+  const stringEnum = values?.every((value): value is string => typeof value === 'string')
+  const omitted = {
+    ...other,
+    ...(Array.isArray(items) ? { items } : {}),
+    ...(values && !stringEnum ? { enum: values } : {}),
+  }
+  const note = Object.keys(omitted).length ? `Additional schema: ${JSON.stringify(omitted)}.` : ''
+  const fullDescription = [description, note].filter(Boolean).join(' ')
+  return {
+    ...(type ? { type } : {}),
+    ...(fullDescription ? { description: fullDescription } : {}),
+    ...(properties
+      ? {
+          properties: Object.fromEntries(
+            Object.entries(properties).map(([key, value]) => [key, toLiteRtSchema(value)])
+          ),
+        }
+      : {}),
+    ...(required ? { required } : {}),
+    ...(items && !Array.isArray(items) ? { items: toLiteRtSchema(items) } : {}),
+    ...(values && stringEnum
+      ? { enum: values.filter((value): value is string => typeof value === 'string') }
+      : {}),
+  }
+}
 
 /**
  * Convert ADK {@link @nhtio/adk!Tool} / {@link @nhtio/adk!ArtifactTool} instances into LiteRT
@@ -145,7 +180,7 @@ export const toolsToLiteRtTools = (
       description: described.description,
       parameters:
         parameters && Object.keys(parameters).length > 0
-          ? (parameters as LiteRtTool['parameters'])
+          ? toLiteRtSchema(parameters)
           : { type: 'object', properties: {} },
     })
   }
@@ -218,12 +253,8 @@ export const defaultRenderToolsAsPromptText = renderToolsAsPromptText
  * `unsupportedMediaPolicy`.
  *
  * @remarks
- * The preview `.litertlm` models are text-in/text-out, and the exact multimodal content-item wire
- * shape is not yet stable in the published types. This maps image/audio/document/video to a
- * best-effort `{ type, path }`-style item when the matching modality flag is enabled, and otherwise
- * degrades through the shared `unsupportedMediaPolicy` (stash text / synthetic description / throw).
- * Verify the content-item shape against the installed `.d.ts` + a real multimodal model before
- * relying on the native path.
+ * Image and audio attachments become byte-backed native content parts when enabled. Other media
+ * degrades through `unsupportedMediaPolicy`. Real-model multimodal inference remains unverified.
  *
  * @param input - Media and rendering policy.
  * @param input.media - Media to render.
@@ -247,19 +278,13 @@ export const renderMediaToLiteRtContent = async (input: {
   const { media, modalityEnabled } = input
   const kind = media.kind
 
-  const supportedNatively = modalityEnabled && (kind === 'image' || kind === 'audio') ? true : false
-
-  if (supportedNatively) {
-    const b64 = await media.asBase64()
-    // LiteRT content items carry inline data via a data: URI in the `path` slot for the preview
-    // builds; refine against the real multimodal model when one ships.
-    const safeMime = sanitizeMimeType(media.mimeType, kind)
-    return [
-      {
-        type: kind,
-        path: `data:${safeMime};base64,${b64}`,
-      } as LiteRtMessageContentItem,
-    ]
+  const mime = media.mimeType.split(';', 1)[0].trim().toLowerCase()
+  const supportedMime =
+    kind === 'image'
+      ? LITERT_IMAGE_MIME_TYPES.has(mime)
+      : kind === 'audio' && LITERT_AUDIO_MIME_TYPES.has(mime)
+  if (modalityEnabled && supportedMime && (kind === 'image' || kind === 'audio')) {
+    return [{ type: kind, data: await media.asBytes() }]
   }
 
   // Fall back to a text representation through the shared policy ('throw' raises here).
@@ -449,11 +474,9 @@ export const renderLiteRtToolResult = async (input: {
 
   return {
     type: 'tool_response',
-    tool_response: {
-      name: toolCall.tool,
-      response: { content: envelope },
-    },
-  } as LiteRtMessageContentItem
+    name: toolCall.tool,
+    response: { content: envelope },
+  }
 }
 
 /** Default {@link renderLiteRtToolResult}. */
@@ -475,7 +498,7 @@ export const defaultRenderLiteRtToolResult = renderLiteRtToolResult
  *   carrying the pre-rendered `tool_response` content item.
  *
  * Returns `{ preface, messages }` for `engine.createConversation({ preface })` then
- * `conversation.sendMessageStreaming(messages)`.
+ * `conversation.sendMessageStream(message)`.
  *
  * @param input - Dispatch buckets, options, and rendering dependencies.
  * @param input.systemPrompt - Base system prompt.
@@ -720,22 +743,64 @@ export const defaultBuildLiteRtConversationInput = buildLiteRtConversationInput
  * A streaming accumulator over LiteRT `ReadableStream<Message>` chunks.
  *
  * @remarks
- * Each chunk is a partial {@link LiteRtMessage}. The `@litert-lm/core` v0.13.1 JS runtime is
- * **text-in / text-out**: it emits `content` only and does NOT populate `tool_calls` or `channels` on
- * output (those wire fields exist for feeding history back IN). Tool calls and reasoning come out as
- * **raw text inside `content`**, in the model family's own format — the adapter parses them out after
- * the stream drains via the shared tool-call / reasoning parser layer.
- *
- * So the accumulator collects assistant `content` text only, handling BOTH delivery conventions —
- * incremental deltas (append) and full-accumulated snapshots (replace) — by detecting whether the
- * incoming value extends the running buffer (`startsWith`) or is a fresh fragment. It also tolerates
- * `content` arriving as a `MessageContentItem[]` by concatenating the text items.
+ * Each chunk is a partial {@link LiteRtMessage}. Native tool calls, channels and end-of-turn metadata
+ * are handled by the adapter. LiteRT-LM 0.21.0 emits text deltas, which are appended.
+ * Array content is flattened by concatenating its text items.
  */
 export interface LiteRtStreamAccumulator {
   /** Feed one chunk; returns the newly-appended content text (for incremental reporting). */
   feed(chunk: LiteRtMessage): { contentDelta: string }
   /** Final assembled content text. */
   content(): string
+}
+
+/**
+ * Merge streamed native calls by non-empty ID and function name without modifying the inputs.
+ * LiteRT-LM 0.21.0 emits each native call once, complete and without an ID. This merge applies
+ * only to injected engines repeating an ID: later argument values win and earlier keys are kept.
+ * @param existing - Previously accumulated calls.
+ * @param updates - Calls from the latest chunk.
+ * @returns New calls in first-appearance order.
+ */
+export const mergeLiteRtToolCalls = (
+  existing: NonNullable<LiteRtMessage['tool_calls']>,
+  updates: NonNullable<LiteRtMessage['tool_calls']>
+): NonNullable<LiteRtMessage['tool_calls']> => {
+  const calls = existing.map((call) => ({
+    ...call,
+    function: { ...call.function, arguments: { ...call.function.arguments } },
+  }))
+  for (const update of updates) {
+    const index = update.id
+      ? calls.findIndex(
+          (call) => call.id === update.id && call.function.name === update.function.name
+        )
+      : -1
+    const defined = Object.fromEntries(
+      Object.entries(update).filter(([, value]) => value !== undefined)
+    )
+    const definedFunction = Object.fromEntries(
+      Object.entries(update.function).filter(([, value]) => value !== undefined)
+    )
+    if (index === -1) {
+      calls.push({
+        ...update,
+        function: { ...update.function, arguments: { ...update.function.arguments } },
+      })
+    } else {
+      const previous = calls[index]
+      calls[index] = {
+        ...previous,
+        ...defined,
+        function: {
+          ...previous.function,
+          ...definedFunction,
+          arguments: { ...previous.function.arguments, ...update.function.arguments },
+        },
+      }
+    }
+  }
+  return calls
 }
 
 /**
@@ -747,10 +812,7 @@ export interface LiteRtStreamAccumulator {
 const chunkContentText = (content: LiteRtMessage['content']): string => {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
-    return content
-      .filter((i) => i.type === 'text' && typeof i.text === 'string')
-      .map((i) => i.text as string)
-      .join('')
+    return content.flatMap((i) => (i.type === 'text' ? [i.text] : [])).join('')
   }
   return ''
 }
@@ -758,30 +820,16 @@ const chunkContentText = (content: LiteRtMessage['content']): string => {
 /**
  * Create a {@link LiteRtStreamAccumulator}.
  *
- * @returns An accumulator that merges streamed text deltas and snapshots.
+ * @returns An accumulator that appends streamed text deltas.
  */
 export const createLiteRtStreamAccumulator = (): LiteRtStreamAccumulator => {
   let contentBuf = ''
 
-  // Append `incoming` onto `prev`, tolerating either delta or full-accumulated delivery.
-  const merge = (prev: string, incoming: string): { next: string; delta: string } => {
-    if (incoming.length === 0) return { next: prev, delta: '' }
-    if (prev.length === 0) return { next: incoming, delta: incoming }
-    if (incoming.startsWith(prev)) {
-      // Full-accumulated snapshot — the delta is the suffix beyond what we already have.
-      return { next: incoming, delta: incoming.slice(prev.length) }
-    }
-    // Incremental fragment — append.
-    return { next: prev + incoming, delta: incoming }
-  }
-
   return {
     feed(chunk) {
       const text = chunkContentText(chunk.content)
-      if (text.length === 0) return { contentDelta: '' }
-      const { next, delta } = merge(contentBuf, text)
-      contentBuf = next
-      return { contentDelta: delta }
+      contentBuf += text
+      return { contentDelta: text }
     },
     content: () => contentBuf,
   }

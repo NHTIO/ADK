@@ -12,6 +12,7 @@ import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
 import { validator } from '@nhtio/validation'
 import { InMemorySpoolStore } from '@nhtio/adk/batteries/storage/in_memory'
+import { mergeLiteRtToolCalls } from '../../../../../src/batteries/llm/litert_lm/helpers'
 import {
   Tokenizable,
   Message,
@@ -44,6 +45,37 @@ import {
 } from '@nhtio/adk/batteries/llm/litert_lm'
 import type { LiteRtMessage } from '@nhtio/adk/batteries/llm/litert_lm'
 
+describe('mergeLiteRtToolCalls', () => {
+  it('merges in first-position order without mutating inputs, including __proto__ keys', () => {
+    const first = {
+      id: 'a',
+      type: 'function',
+      function: { name: 'one', arguments: JSON.parse('{"__proto__":"safe","x":1}') },
+    }
+    const second = { id: 'b', type: 'function', function: { name: 'two', arguments: {} } }
+    const update = {
+      id: 'a',
+      type: 'function',
+      function: { name: 'one', arguments: { x: 2, y: 3 } },
+    }
+    const before = JSON.stringify([first, second, update])
+    const result = mergeLiteRtToolCalls([first, second], [update])
+    expect(result.map((c) => c.id)).toEqual(['a', 'b'])
+    expect(result[0].function.arguments).toEqual(JSON.parse('{"__proto__":"safe","x":2,"y":3}'))
+    expect(Object.hasOwn(result[0].function.arguments, '__proto__')).toBe(true)
+    expect(JSON.stringify([first, second, update])).toBe(before)
+    expect(
+      mergeLiteRtToolCalls(
+        [],
+        [
+          { ...first, id: '' },
+          { ...first, id: '' },
+        ]
+      )
+    ).toHaveLength(2)
+  })
+})
+
 const dt = (iso: string) => DateTime.fromISO(iso, { zone: 'utc' })
 
 const weatherTool = (): Tool =>
@@ -53,6 +85,28 @@ const weatherTool = (): Tool =>
     inputSchema: validator.object({ city: validator.string() }),
     handler: async () => 'OK',
   })
+
+describe('LiteRT native schema conversion', () => {
+  it.each([[[1, 2, 3]], [['one', 2, false]]])(
+    'retains unsupported enum values %j and other schema keywords in descriptions',
+    (values) => {
+      const [tool] = defaultToolsToLiteRtTools([weatherTool()], {
+        descriptionToChatCompletionsJsonSchema: () => ({
+          type: 'object',
+          properties: {
+            choice: { type: 'number', description: 'Pick.', enum: values, minimum: 1 },
+            tuple: { type: 'array', items: [{ type: 'string' }, { type: 'number' }] },
+          },
+          additionalProperties: false,
+        }),
+      })
+      expect(tool.parameters?.properties?.choice?.description).toContain(JSON.stringify(values))
+      expect(tool.parameters?.properties?.choice?.description).toContain('minimum')
+      expect(tool.parameters?.properties?.tuple?.description).toContain('items')
+      expect(tool.parameters?.description).toContain('additionalProperties')
+    }
+  )
+})
 
 const baseInput = (overrides: Record<string, unknown>) => ({
   systemPrompt: new Tokenizable('You are a helpful assistant.'),
@@ -145,14 +199,8 @@ describe('LiteRT-LM tool delivery — buildLiteRtConversationInput', () => {
       baseInput({
         toolCalls: new Set([first, second]),
         renderedToolCallResults: new Map([
-          [
-            first,
-            { type: 'tool_response', tool_response: { response: { content: 'Paris: 12C' } } },
-          ],
-          [
-            second,
-            { type: 'tool_response', tool_response: { response: { content: 'Tokyo: 25C' } } },
-          ],
+          [first, { type: 'tool_response', response: { content: 'Paris: 12C' } }],
+          [second, { type: 'tool_response', response: { content: 'Tokyo: 25C' } }],
         ]),
       }) as never
     )
@@ -232,8 +280,7 @@ describe('LiteRT-LM renderLiteRtToolResult — handle-by-default', () => {
       completedAt: dt('2026-01-01T12:00:00Z'),
       ...overrides,
     })
-  const bodyOf = (item: { tool_response?: { response?: { content?: string } } }): string =>
-    item.tool_response?.response?.content ?? ''
+  const bodyOf = (item: { response?: { content?: string } }): string => item.response?.content ?? ''
   const render = (tc: ToolCall, results: SpooledArtifact) =>
     renderLiteRtToolResult({
       toolCall: tc,

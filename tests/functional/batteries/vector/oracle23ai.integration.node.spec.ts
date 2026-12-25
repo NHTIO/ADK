@@ -37,7 +37,9 @@ d('Oracle23aiVectorStore (integration)', () => {
     return vs
   }
 
+  // A freshly started Oracle container can take over 5 seconds per case.
+  // The outer timeout covers all cases.
   it('vector conformance', async () => {
-    await runVectorStoreConformance('Oracle23aiVectorStore', makeStore)
-  })
+    await runVectorStoreConformance('Oracle23aiVectorStore', makeStore, 3, { timeout: 30_000 })
+  }, 300_000)
 })

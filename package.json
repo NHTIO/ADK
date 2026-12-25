@@ -60,7 +60,7 @@
     "uuid": "^14.0.3"
   },
   "peerDependencies": {
-    "@anthropic-ai/sandbox-runtime": ">=0.0.70 <0.1.0",
+    "@anthropic-ai/sandbox-runtime": ">=0.0.79 <0.1.0",
     "@anthropic-ai/sdk": "^0.137.0",
     "@aws-sdk/client-s3vectors": "^3.1187.0",
     "@clickhouse/client": "^1.25.0",
@@ -69,7 +69,7 @@
     "@elastic/elasticsearch": "^8.0.0 || ^9.0.0",
     "@huggingface/transformers": "^4.3.2",
     "@lancedb/lancedb": "^0.42.1",
-    "@litert-lm/core": "0.13.1",
+    "@litert-lm/core": "0.21.0",
     "@mlc-ai/web-llm": "^0.2.89",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@nhtio/encoder": "^1.20261212.1",
@@ -320,7 +320,7 @@
     }
   },
   "devDependencies": {
-    "@anthropic-ai/sandbox-runtime": "^0.0.70",
+    "@anthropic-ai/sandbox-runtime": "^0.0.84",
     "@anthropic-ai/sdk": "0.137.0",
     "@arothuis/markdown-it-biblatex": "^2.1.0",
     "@aws-sdk/client-s3vectors": "^3.1187.0",
@@ -330,7 +330,7 @@
     "@huggingface/transformers": "^4.3.2",
     "@inquirer/prompts": "^8.8.2",
     "@lancedb/lancedb": "^0.42.1",
-    "@litert-lm/core": "0.13.1",
+    "@litert-lm/core": "0.21.0",
     "@mlc-ai/web-llm": "^0.2.89",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@nhtio/encoder": "^1.20261212.1",

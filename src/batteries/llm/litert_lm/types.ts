@@ -37,15 +37,14 @@ import type {
   Engine as LiteRtEngineClass,
   Conversation as LiteRtConversationClass,
   EngineSettings,
-  LlmExecutorSettings,
   Message,
   MessageLike,
-  MessageContentItem,
-  Tool,
-  ToolParameters,
+  ContentPart,
+  FunctionDeclaration,
+  Schema,
+  JsonValue,
   ToolCall,
   ToolCallFunction,
-  ToolResponseValue,
   Preface,
   ConversationConfig,
   SessionConfig,
@@ -65,18 +64,28 @@ import type {
 export type LiteRtMessage = Message
 /** A string or {@link LiteRtMessage}. */
 export type LiteRtMessageLike = MessageLike
-/** An item in a message's content array (`{ type, text?, path?, tool_response? }`). */
-export type LiteRtMessageContentItem = MessageContentItem
+/** A discriminated text, image, audio, video or tool-response content part. */
+export type LiteRtMessageContentItem = ContentPart
 /** A tool definition exposed to the model (`{ name, description?, parameters? }`). */
-export type LiteRtTool = Tool
+export type LiteRtTool = FunctionDeclaration
 /** Parameters for a {@link LiteRtTool}, following JSON Schema. */
-export type LiteRtToolParameters = ToolParameters
+export type LiteRtToolParameters = Schema
 /** A tool call predicted by the model (`{ type, function: { name, arguments } }`). */
 export type LiteRtToolCall = ToolCall
 /** The function payload of a {@link LiteRtToolCall} (`{ name, arguments: object }`). */
 export type LiteRtToolCallFunction = ToolCallFunction
-/** A tool response value fed back to the model. */
-export type LiteRtToolResponseValue = ToolResponseValue
+/** A tool response value in the legacy LiteRT wire shape. */
+export interface LiteRtToolResponseValue {
+  /** Name of the tool whose execution produced the response. */
+  name?: string
+  /** Legacy tool_name field in the response value. */
+  tool_name?: string
+  /** JSON object containing the tool execution response. */
+  response?: Record<string, JsonValue>
+  /** JSON value associated with the tool response. */
+  value?: JsonValue
+  [key: string]: JsonValue | undefined
+}
 /** Initial messages, tools, and context the conversation begins with. */
 export type LiteRtPreface = Preface
 /** Configuration for an {@link LiteRtLmConversation}. */
@@ -85,10 +94,13 @@ export type LiteRtConversationConfig = ConversationConfig
 export type LiteRtSessionConfig = SessionConfig
 /** Sampler configuration (`{ type, k, p, temperature, seed }`). */
 export type LiteRtSamplerParameters = SamplerParameters
-/** Engine-construction settings (`{ model, backend?, mainExecutorSettings? }`). */
+/** Engine-construction settings (`{ model, backend?, maxNumTokens? }`). */
 export type LiteRtEngineSettings = EngineSettings
 /** Per-executor settings (context length, backend config, sampler backend). */
-export type LiteRtLlmExecutorSettings = LlmExecutorSettings
+export type LiteRtLlmExecutorSettings = Pick<
+  EngineSettings,
+  'maxNumTokens' | 'backendConfig' | 'samplerBackend' | 'advancedSettings'
+>
 /** Sampler-type enum value: `TOP_K`, `TOP_P`, `GREEDY`. */
 export type SamplerType = LiteRtSamplerTypeEnum
 /** Inference-backend enum value: `CPU`, `GPU`, etc. */
@@ -182,30 +194,20 @@ export interface LiteRtLmAdapterOptions extends BatteryLifecycleHooks {
   samplerParams?: LiteRtSamplerParametersOption
   /** Native max tokens per turn. Prefer {@link maxTokens}. Maps to `SessionConfig.maxOutputTokens`. */
   maxOutputTokens?: number
-  /** Context length (LiteRT-only). Maps to `EngineSettings.mainExecutorSettings.maxNumTokens`. Default `4096`. */
+  /** Context length (LiteRT-only). Maps to `EngineSettings.maxNumTokens`. Default `4096`. */
   maxNumTokens?: number
   /** Inference backend (`CPU` / `GPU` / …). Maps to `EngineSettings.backend`. */
   backend?: number
   /**
-   * Enable audio input. Maps to `SessionConfig.audioModalityEnabled`. When set, a user `Message`'s
-   * audio `attachments` map to LiteRT `{type:'audio', path:'data:…'}` content items; otherwise they
-   * degrade via `unsupportedMediaPolicy`.
-   *
-   * @remarks
-   * **This is the only multimodal knob the installed `@litert-lm/core` 0.13.1 exposes.** The build does
-   * NOT surface engine-level vision/audio backends (`EngineSettings` is `{model, backend?,
-   * mainExecutorSettings?}`; the WASM `createDefault` takes a single backend) — only this
-   * `SessionConfig` flag + `MessageContentItem.path` exist (`blob` is untyped). Whether the WASM
-   * runtime actually consumes the content items is **not yet runtime-verified in 0.13.1** (the
-   * published types over-promise — same shape as the `tool_calls` finding); the browser model matrix
-   * is the gate-on-proof. If the runtime ignores them, configure `unsupportedMediaPolicy` to degrade.
+   * Enable audio input. Sets the engine audio backend and session modality flag; attachments become
+   * `{type:'audio', data: Uint8Array}`. Otherwise they degrade via `unsupportedMediaPolicy`.
+   * Real-model multimodal inference with 0.21.0 has not been verified.
    */
   audioModalityEnabled?: boolean
   /**
-   * Enable vision input. Maps to `SessionConfig.visionModalityEnabled`. When set, a user `Message`'s
-   * image `attachments` map to LiteRT `{type:'image', path:'data:…'}` content items; otherwise they
-   * degrade via `unsupportedMediaPolicy`. See {@link audioModalityEnabled} for the 0.13.1
-   * runtime-vs-types caveat (gated on a real-model proof).
+   * Enable vision input. Sets the engine vision backend and session modality flag; attachments become
+   * `{type:'image', data: Uint8Array}`. Otherwise they degrade via `unsupportedMediaPolicy`.
+   * Real-model multimodal inference with 0.21.0 has not been verified.
    */
   visionModalityEnabled?: boolean
   /** Enable constrained decoding (channels). Maps to `ConversationConfig.enableConstrainedDecoding`. */
@@ -239,8 +241,7 @@ export interface LiteRtLmAdapterOptions extends BatteryLifecycleHooks {
   /** Automatically `ctx.ack()` when generation completes with no tool calls (default `false`). */
   autoAck?: boolean
   /**
-   * How to parse tool calls out of the model's text output. LiteRT-LM (v0.13.1) is text-in/text-out:
-   * the model emits tool calls as family-specific text, not a structured field. A family name,
+   * How to parse tool calls out of the model's text output when no native tool calls are returned. A family name,
    * `'auto'` (try-all in priority order — the default), `'none'` (disable), or a custom
    * {@link ToolCallParserFn}.
    */

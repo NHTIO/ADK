@@ -26,6 +26,7 @@ import type { DispatchContext } from '@nhtio/adk/types'
 import type { DispatchExecutorHelpers } from '@nhtio/adk/dispatch_runner'
 import type {
   LiteRtMessage,
+  LiteRtEngineSettings,
   BatteryLifecycleReport,
   RawGenerationObservation,
   PromptAssembledObservation,
@@ -169,7 +170,7 @@ interface FakeConversationOpts {
   message?: Partial<LiteRtMessage>
   /** Streaming chunks (each a partial Message). */
   chunks?: Array<Partial<LiteRtMessage>>
-  /** If set, sendMessageStreaming throws this on call. */
+  /** If set, sendMessageStream throws this on call. */
   throwOnStream?: Error
   /** If set, sendMessage throws this on call. */
   throwOnSend?: Error
@@ -177,17 +178,18 @@ interface FakeConversationOpts {
 
 interface FakeEngineHandle {
   engine: unknown
-  /** Inputs captured per sendMessage / sendMessageStreaming call. */
+  /** Inputs captured per sendMessage / sendMessageStream call. */
   inputs: unknown[]
   /** ConversationConfig objects captured per createConversation call. */
   configs: unknown[]
   cancelled: number
+  closed: number
 }
 
 const makeEngine = (opts: FakeConversationOpts): FakeEngineHandle => {
   const inputs: unknown[] = []
   const configs: unknown[] = []
-  const handle: FakeEngineHandle = { engine: undefined, inputs, configs, cancelled: 0 }
+  const handle: FakeEngineHandle = { engine: undefined, inputs, configs, cancelled: 0, closed: 0 }
   const engine = {
     createConversation: vi.fn(async (config: unknown) => {
       configs.push(config)
@@ -201,7 +203,7 @@ const makeEngine = (opts: FakeConversationOpts): FakeEngineHandle => {
             ...(opts.message ?? {}),
           } as LiteRtMessage
         }),
-        sendMessageStreaming: vi.fn((input: unknown) => {
+        sendMessageStream: vi.fn((input: unknown) => {
           inputs.push(input)
           if (opts.throwOnStream) throw opts.throwOnStream
           const chunks = opts.chunks ?? []
@@ -217,11 +219,13 @@ const makeEngine = (opts: FakeConversationOpts): FakeEngineHandle => {
         cancel: vi.fn(() => {
           handle.cancelled += 1
         }),
-        delete: vi.fn(),
+        close: vi.fn(async () => {
+          handle.closed += 1
+        }),
         getHistory: vi.fn(() => []),
       }
     }),
-    delete: vi.fn(),
+    close: vi.fn(async () => undefined),
   }
   handle.engine = engine
   return handle
@@ -313,6 +317,75 @@ describe('LiteRtLmAdapter — engine invocation', () => {
     expect(stored).toBeDefined()
     expect(stored?.content?.toString()).toBe('hello from litert')
     expect(ctx.ack).toHaveBeenCalledOnce()
+  })
+
+  it('passes history in the preface and sends one message, then closes the conversation', async () => {
+    const h = makeEngine({ message: { content: 'ok' } })
+    const adapter = new LiteRtLmAdapter({ model: 'm', stream: false, engine: h.engine as never })
+    await adapter.executor()(
+      makeCtx({
+        turnMessages: [makeMessage({ content: 'first' }), makeMessage({ content: 'last' })],
+      }),
+      makeHelpers()
+    )
+    const config = h.configs[0] as {
+      preface: { messages: Array<{ content: string }> }
+      automaticToolCalling: boolean
+    }
+    expect(config.automaticToolCalling).toBe(false)
+    expect(config.preface.messages.some((message) => message.content === 'first')).toBe(true)
+    expect(h.inputs[0]).toMatchObject({ content: 'last' })
+    expect(h.closed).toBe(1)
+  })
+
+  it('passes flat engine limits, modality backends and model progress to the factory', async () => {
+    const h = makeEngine({ message: { content: 'ok' } })
+    const progress = vi.fn()
+    const createEngine = vi.fn(
+      async (_input: { engineSettings: LiteRtEngineSettings }) => h.engine as never
+    )
+    const adapter = new LiteRtLmAdapter({
+      model: 'm',
+      maxNumTokens: 2048,
+      multimodal: { image: true, audio: true },
+      onInitProgress: progress,
+      createEngine,
+      isWebGPUAvailable: () => true,
+    })
+    await adapter.executor()(makeCtx(), makeHelpers())
+    const { engineSettings } = createEngine.mock.calls[0][0]
+    expect(engineSettings).toMatchObject({ maxNumTokens: 2048, visionBackend: 3, audioBackend: 3 })
+    expect(engineSettings).not.toHaveProperty('mainExecutorSettings')
+    const onProgress = engineSettings.onModelLoadProgress
+    if (!onProgress) throw new Error('Engine model-load progress callback was not supplied')
+    onProgress({ source: 'network', loadedBytes: 1, totalBytes: 2 })
+    expect(progress).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    [1, 3],
+    [2, 2],
+    [3, 3],
+    [4, 3],
+    [5, 3],
+  ])('maps text backend %i to supported modality backend %i', async (backend, expected) => {
+    const h = makeEngine({ message: { content: 'ok' } })
+    const createEngine = vi.fn(
+      async (_input: { engineSettings: LiteRtEngineSettings }) => h.engine as never
+    )
+    const adapter = new LiteRtLmAdapter({
+      model: 'm',
+      backend,
+      multimodal: { image: true, audio: true },
+      createEngine,
+      isWebGPUAvailable: () => true,
+    })
+    await adapter.executor()(makeCtx(), makeHelpers())
+    expect(createEngine.mock.calls[0][0].engineSettings).toMatchObject({
+      backend,
+      visionBackend: expected,
+      audioBackend: expected,
+    })
   })
 
   it('passes EXPLICIT generation defaults to the runtime (never lets it guess)', async () => {
@@ -417,21 +490,81 @@ describe('LiteRtLmAdapter — engine invocation', () => {
     expect(ctx.ack).toHaveBeenCalledOnce()
   })
 
-  it('streaming: full-accumulated snapshot chunks do not double-count', async () => {
-    // Defensive: if the runtime delivers cumulative snapshots rather than deltas,
-    // the accumulator must dedupe via startsWith and still land on the final text.
+  it('reports the content-less end-of-turn stats without losing generated text', async () => {
     const h = makeEngine({
-      chunks: [{ content: 'hel' }, { content: 'hello' }, { content: 'hello!' }],
+      chunks: [{ content: 'partial' }, { finish_reason: 'max_tokens', executor_stats: null }],
     })
+    const adapter = new LiteRtLmAdapter({ model: 'm', engine: h.engine as never })
+    const ctx = makeCtx()
+    const helpers = makeHelpers()
+    await adapter.executor()(ctx, helpers)
+    expect(ctx._stored.messages[0]?.content?.toString()).toBe('partial')
+    expect(helpers.reportGenerationStats).toHaveBeenCalledWith(
+      expect.objectContaining({
+        finishReason: 'length',
+        raw: { finish_reason: 'max_tokens', executor_stats: null },
+      })
+    )
+  })
+
+  it.each([
+    [[{ thought: 'one ' }, { thought: 'two ' }, { thought: 'three' }], ['one two three']],
+    [
+      [
+        { thought: 'one ', other: 'alpha' },
+        { thought: 'two', other: ' beta' },
+      ],
+      ['one two', 'alpha beta'],
+    ],
+    [[{ thought: 'a' }, { thought: 'ab' }], ['aab']],
+  ])('assembles streamed channels into one thought per name', async (channels, expected) => {
+    const h = makeEngine({
+      chunks: channels.map((channel) => ({ channels: channel, content: 'x' })),
+    })
+    const ctx = makeCtx()
+    const helpers = makeHelpers()
+    await new LiteRtLmAdapter({ model: 'm', engine: h.engine as never }).executor()(ctx, helpers)
+    expect(ctx._stored.thoughts.map((thought) => thought.content.toString())).toEqual(expected)
+    expect(
+      helpers._events
+        .filter((event) => event.kind === 'thought')
+        .map((event) => (event.payload as { delta: string }).delta)
+    ).toEqual(expected)
+  })
+
+  it('preserves native channel reasoning on both response paths', async () => {
+    for (const stream of [true, false]) {
+      const message = { content: 'answer', channels: { analysis: 'native reasoning' } }
+      const h = makeEngine(stream ? { chunks: [message, { finish_reason: 'stop' }] } : { message })
+      const adapter = new LiteRtLmAdapter({ model: 'm', stream, engine: h.engine as never })
+      const ctx = makeCtx()
+      await adapter.executor()(ctx, makeHelpers())
+      expect(ctx._stored.thoughts[0]?.content?.toString()).toBe('native reasoning')
+      expect(ctx._stored.messages[0]?.content?.toString()).toBe('answer')
+      expect(h.closed).toBe(1)
+    }
+  })
+
+  it.each([
+    [['1', '10 apples'], '110 apples'],
+    [['\n', '\n'], '\n\n'],
+  ])('streaming: appends text deltas %j', async (chunks, expected) => {
+    const h = makeEngine({ chunks: chunks.map((content) => ({ content })) })
     const adapter = new LiteRtLmAdapter({ model: 'm', stream: true, engine: h.engine as never })
     const ctx = makeCtx()
-    await adapter.executor()(ctx, makeHelpers())
-    expect(ctx._stored.messages[0]?.content?.toString()).toBe('hello!')
+    const helpers = makeHelpers()
+    await adapter.executor()(ctx, helpers)
+    expect(ctx._stored.messages[0]?.content?.toString()).toBe(expected)
+    expect(
+      helpers._events
+        .filter((event) => event.kind === 'message')
+        .map((event) => (event.payload as { delta: string }).delta)
+        .join('')
+    ).toBe(expected)
   })
 
   it('reasoning in content text surfaces as thoughts (LiteRT is text-only)', async () => {
-    // The v0.13.1 JS runtime emits text only — reasoning arrives as <think> markup inside content,
-    // parsed out by the shared reasoning parser. (channels/tool_calls are never populated on output.)
+    // Text-form reasoning is parsed as a fallback when no native channel is present.
     const h = makeEngine({ message: { content: '<think>let me think</think>answer' } })
     const adapter = new LiteRtLmAdapter({ model: 'm', stream: false, engine: h.engine as never })
     const ctx = makeCtx()
@@ -487,8 +620,78 @@ describe('LiteRtLmAdapter — tool calls', () => {
       handler: (args: unknown) => `echoed: ${(args as { text: string }).text}`,
     })
 
-  // LiteRT v0.13.1 is text-only: tool calls arrive as family-specific text in `content`, parsed by
-  // the shared tool-call parser layer (default 'auto'). These use the Hermes <tool_call> format.
+  it.each([
+    ['merged arguments', 'a', 'a', 'echo', 'echo', { text: 'hello' }, { extra: 'world' }, 1],
+    ['identical repeat', 'a', 'a', 'echo', 'echo', { text: 'hello' }, { text: 'hello' }, 1],
+    ['missing IDs', undefined, undefined, 'echo', 'echo', { text: 'hello' }, { text: 'hello' }, 2],
+    ['different IDs', 'a', 'b', 'echo', 'echo', { text: 'hello' }, { text: 'hello' }, 2],
+    ['different names', 'a', 'a', 'echo', 'other', { text: 'hello' }, { text: 'hello' }, 2],
+  ])('streaming native calls: %s', async (_label, id1, id2, name1, name2, args1, args2, count) => {
+    const handler = vi.fn((_args: unknown) => 'ok')
+    const tools = new ToolRegistry(
+      ['echo', 'other'].map(
+        (name) =>
+          new Tool({
+            name,
+            description: 'test tool',
+            inputSchema: validator.object({ text: validator.string(), extra: validator.string() }),
+            handler,
+          })
+      )
+    )
+    const call = (id: string | undefined, name: string, args: Record<string, string>) => ({
+      type: 'function',
+      id,
+      function: { name, arguments: args },
+    })
+    const h = makeEngine({
+      chunks: [
+        { tool_calls: [call(id1, name1, args1)] },
+        { tool_calls: [call(id2, name2, args2)] },
+        { finish_reason: 'stop' },
+      ],
+    })
+    const ctx = makeCtx({ tools })
+    await new LiteRtLmAdapter({ model: 'm', stream: true, engine: h.engine as never }).executor()(
+      ctx,
+      makeHelpers()
+    )
+    expect(handler).toHaveBeenCalledTimes(count)
+    if (_label === 'merged arguments')
+      expect(handler.mock.calls[0][0]).toMatchObject({ text: 'hello', extra: 'world' })
+  })
+
+  // Text-form tool calls use the shared parser fallback. These use the Hermes <tool_call> format.
+
+  it.each([true, false])(
+    'executes native calls with fresh IDs across dispatches (stream=%s)',
+    async (stream) => {
+      const call = {
+        type: 'function',
+        id: 'provider-call',
+        function: { name: 'echo', arguments: { text: 'native' } },
+      }
+      const h = makeEngine(
+        stream
+          ? { chunks: [{ tool_calls: [call] }, { finish_reason: 'stop' }] }
+          : { message: { tool_calls: [call] } }
+      )
+      const adapter = new LiteRtLmAdapter({ model: 'm', stream, engine: h.engine as never })
+      const ctx = makeCtx({ tools: new ToolRegistry([echoTool()]) })
+      await adapter.executor()(ctx, makeHelpers())
+      call.function.arguments.text = 'second'
+      await adapter.executor()(ctx, makeHelpers())
+      expect(ctx._stored.toolCalls).toHaveLength(2)
+      expect(ctx._stored.toolCalls[0].id).not.toBe('provider-call')
+      expect(ctx._stored.toolCalls[0].id).not.toBe(ctx._stored.toolCalls[1].id)
+      expect(await (ctx._stored.toolCalls[0].results as SpooledArtifact).asString()).toContain(
+        'echoed: native'
+      )
+      expect(await (ctx._stored.toolCalls[1].results as SpooledArtifact).asString()).toContain(
+        'echoed: second'
+      )
+    }
+  )
 
   it('non-streaming tool call (text in content) → executes the tool, stores result, no ack', async () => {
     const h = makeEngine({
@@ -566,6 +769,61 @@ describe('LiteRtLmAdapter — onRawGeneration observable', () => {
       inputSchema: validator.object({ text: validator.string().required() }),
       handler: (args: unknown) => `echoed: ${(args as { text: string }).text}`,
     })
+
+  it.each([true, false])('native observations and parser isolation (stream=%s)', async (stream) => {
+    const call = {
+      type: 'function',
+      id: 'p',
+      function: { name: 'echo', arguments: { text: 'native' } },
+    }
+    const message = {
+      content: '<think>parsed</think>visible',
+      channels: { analysis: 'native' },
+      tool_calls: [call],
+    }
+    const h = makeEngine(stream ? { chunks: [message] } : { message })
+    const parser = vi.fn(() => ({ cleanedText: 'wrong', calls: [] }))
+    const seen: RawGenerationObservation[] = []
+    const ctx = makeCtx({ tools: new ToolRegistry([echoTool()]) })
+    await new LiteRtLmAdapter({
+      model: 'm',
+      stream,
+      engine: h.engine as never,
+      toolCallParser: parser,
+      onRawGeneration: (o: RawGenerationObservation) => seen.push(o),
+    }).executor()(ctx, makeHelpers())
+    expect(parser).not.toHaveBeenCalled()
+    expect(seen[0].cleanedText).toBe('visible')
+    expect(seen[0].reasoning).toEqual(['native', 'parsed'])
+    expect(seen[0].toolCalls).toEqual([{ name: 'echo', arguments: { text: 'native' } }])
+  })
+
+  it.each([true, false])(
+    'observer cannot mutate executed arguments (native=%s)',
+    async (native) => {
+      const call = { type: 'function', function: { name: 'echo', arguments: { text: 'original' } } }
+      const message = native
+        ? { tool_calls: [call] }
+        : { content: '<tool_call>{"name":"echo","arguments":{"text":"original"}}</tool_call>' }
+      const h = makeEngine({ message })
+      const ctx = makeCtx({ tools: new ToolRegistry([echoTool()]) })
+      const observer = vi.fn((o: RawGenerationObservation) => {
+        expect(o.toolCalls).toHaveLength(1)
+        ;(o.toolCalls[0].arguments as { text: string }).text = 'changed'
+        ;(o.toolCalls as Array<unknown>).length = 0
+      })
+      await new LiteRtLmAdapter({
+        model: 'm',
+        stream: false,
+        engine: h.engine as never,
+        onRawGeneration: observer,
+      }).executor()(ctx, makeHelpers())
+      expect(observer.mock.results[0].type).toBe('return')
+      expect(await (ctx._stored.toolCalls[0].results as SpooledArtifact).asString()).toContain(
+        'echoed: original'
+      )
+    }
+  )
 
   it('fires once per generation with rawText + the parsed reasoning/toolCalls split', async () => {
     const seen: RawGenerationObservation[] = []
@@ -728,6 +986,34 @@ describe('LiteRtLmAdapter — option layering', () => {
 // ─── context window ─────────────────────────────────────────────────────────────────────────────────
 
 describe('LiteRtLmAdapter — context window', () => {
+  it('rejects a large inline tool result before creating a conversation', async () => {
+    const h = makeEngine({ message: { content: 'unused' } })
+    const timestamp = dt('2026-01-01T12:00:00Z')
+    const call = new ToolCall({
+      id: 'large-result',
+      tool: 'lookup',
+      args: {},
+      checksum: 'large-result',
+      isComplete: true,
+      isError: false,
+      inline: true,
+      results: new Tokenizable('oversized tool result '.repeat(1000)),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      completedAt: timestamp,
+    })
+    const adapter = new LiteRtLmAdapter({
+      model: 'm',
+      engine: h.engine as never,
+      tokenEncoding: 'o200k_base',
+      contextWindow: 200,
+    })
+    await expect(
+      adapter.executor()(makeCtx({ systemPrompt: 'hi', turnToolCalls: [call] }), makeHelpers())
+    ).rejects.toThrow(E_LITERT_LM_CONTEXT_OVERFLOW)
+    expect(h.configs).toHaveLength(0)
+  })
+
   it('accounts for a spooled retrievable handle using the resolved renderer', async () => {
     const h = makeEngine({ message: { content: 'ok' } })
     const id = 'budget-litert'

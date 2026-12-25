@@ -162,6 +162,32 @@ const subset = (small: readonly string[], large: readonly string[]): boolean =>
 const same = (a: unknown, b: unknown): boolean => json(a) === json(b)
 
 /**
+ * Compare rule paths conservatively when their intersection is not decidable.
+ * @param a - First rule.
+ * @param b - Second rule.
+ * @returns Whether the rules may intersect.
+ */
+const rulesIntersect = (a: string, b: string): boolean => {
+  const literal = (rule: string): string | undefined => {
+    const value = rule.endsWith('/**') ? rule.slice(0, -3) || '/' : rule
+    if (!value.startsWith('/') || /[*?\[\]~\\]/.test(value)) return undefined
+    const parts = value.split('/').filter(Boolean)
+    if (parts.some((part) => part === '.' || part === '..')) return undefined
+    return `/${parts.join('/')}`
+  }
+  const left = literal(a)
+  const right = literal(b)
+  if (left === undefined || right === undefined) return true
+  return (
+    left === '/' ||
+    right === '/' ||
+    left === right ||
+    left.startsWith(`${right}/`) ||
+    right.startsWith(`${left}/`)
+  )
+}
+
+/**
  * Compare a requested (admission) derived policy with the live one: requested ⊆ live.
  * @param ours - Requested derived policy.
  * @param live - Live derived policy used as the admission baseline.
@@ -176,9 +202,40 @@ const admission = (ours: DerivedRules, live: DerivedRules): boolean => {
   }
   return (
     subset(live.read.denyOnly, ours.read.denyOnly) &&
+    subset(live.read.literalDenyOnly, [...ours.read.literalDenyOnly, ...ours.read.denyOnly]) &&
+    subset(live.read.credentialDenyOnly, [
+      ...ours.read.credentialDenyOnly,
+      ...ours.read.denyOnly,
+    ]) &&
+    subset(live.read.unlistableDenyDirs, [
+      ...ours.read.unlistableDenyDirs,
+      ...ours.read.denyOnly,
+    ]) &&
+    live.read.credentialDenyOnly.every(
+      (entry) =>
+        ours.read.credentialDenyOnly.includes(entry) ||
+        [...ours.read.allowWithinDeny, ...ours.read.literalAllowWithinDeny].every(
+          (exception) =>
+            live.read.ownAllowWithinDeny.includes(exception) || !rulesIntersect(entry, exception)
+        )
+    ) &&
+    live.read.unlistableDenyDirs.every(
+      (entry) =>
+        ours.read.unlistableDenyDirs.includes(entry) ||
+        [...ours.read.allowWithinDeny, ...ours.read.literalAllowWithinDeny].every(
+          (exception) => !rulesIntersect(entry, exception)
+        )
+    ) &&
     subset(ours.read.allowWithinDeny, live.read.allowWithinDeny) &&
+    subset(ours.read.literalAllowWithinDeny, live.read.literalAllowWithinDeny) &&
+    subset(ours.read.ownAllowWithinDeny, live.read.ownAllowWithinDeny) &&
     subset(ours.write.allowOnly, live.write.allowOnly) &&
+    subset(ours.write.literalAllowOnly, live.write.literalAllowOnly) &&
     subset(live.write.denyWithinAllow, ours.write.denyWithinAllow) &&
+    subset(live.write.literalDenyWithinAllow, [
+      ...ours.write.literalDenyWithinAllow,
+      ...ours.write.denyWithinAllow,
+    ]) &&
     subset(ours.network.allowedDomains, live.network.allowedDomains) &&
     subset(live.network.deniedDomains, ours.network.deniedDomains)
   )
@@ -200,11 +257,25 @@ const drift = (baseline: DerivedRules, live: DerivedRules): string | undefined =
   if (live.unknownKeys.length > 0) return `unknown live config keys: ${live.unknownKeys.join(', ')}`
   if (live.undecidableGlobs.length > 0)
     return `uncompilable live globs: ${live.undecidableGlobs.join(', ')}`
-  if (!subset(live.read.denyOnly, baseline.read.denyOnly)) return 'read deny rules widened'
+  if (!subset(baseline.read.denyOnly, live.read.denyOnly)) return 'read deny rules widened'
+  if (!subset(baseline.read.credentialDenyOnly, live.read.credentialDenyOnly))
+    return 'credential deny rules widened'
+  if (!subset(baseline.read.unlistableDenyDirs, live.read.unlistableDenyDirs))
+    return 'unlistable read deny rules widened'
+  if (!subset(baseline.read.literalDenyOnly, live.read.literalDenyOnly))
+    return 'literal read deny rules widened'
+  if (!subset(live.read.ownAllowWithinDeny, baseline.read.ownAllowWithinDeny))
+    return 'own read allow rules widened'
+  if (!subset(live.read.literalAllowWithinDeny, baseline.read.literalAllowWithinDeny))
+    return 'literal read allow rules widened'
+  if (!subset(live.write.literalAllowOnly, baseline.write.literalAllowOnly))
+    return 'literal write allow rules widened'
+  if (!subset(baseline.write.literalDenyWithinAllow, live.write.literalDenyWithinAllow))
+    return 'literal write deny rules widened'
   if (!subset(live.read.allowWithinDeny, baseline.read.allowWithinDeny))
     return 'read allow rules widened'
   if (!subset(live.write.allowOnly, baseline.write.allowOnly)) return 'write allow rules widened'
-  if (!subset(live.write.denyWithinAllow, baseline.write.denyWithinAllow))
+  if (!subset(baseline.write.denyWithinAllow, live.write.denyWithinAllow))
     return 'write deny rules widened'
   if (baseline.network.disabled) {
     // Disabled means unrestricted, which cannot be represented by a domain list.
@@ -226,10 +297,17 @@ const policyEffect = (policy: SandboxPolicy, template: DerivedRules): DerivedRul
   read: {
     denyOnly: [...list(policy.filesystem.denyRead)],
     allowWithinDeny: [...list(policy.filesystem.allowRead)],
+    literalDenyOnly: [],
+    literalAllowWithinDeny: [],
+    credentialDenyOnly: [],
+    ownAllowWithinDeny: [],
+    unlistableDenyDirs: [],
   },
   write: {
     allowOnly: [...list(policy.filesystem.allowWrite)],
     denyWithinAllow: [...list(policy.filesystem.denyWrite)],
+    literalAllowOnly: [],
+    literalDenyWithinAllow: [],
   },
   network: {
     ...template.network,

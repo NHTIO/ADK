@@ -6,7 +6,7 @@
  * @remarks
  * On-device LLM inference via WebGPU + a bundled wasm runtime, `.litertlm` models. Unlike the WebLLM
  * battery (a thin extension of the OpenAI Chat Completions wire shape), LiteRT-LM has its **own** API —
- * `Engine.create() → engine.createConversation({ preface }) → conversation.sendMessageStreaming():
+ * `Engine.create() → engine.createConversation({ preface }) → conversation.sendMessageStream():
  * ReadableStream<Message>` — with native `Message`/`Tool`/`tool_calls`/`tool_response` shapes (tool-call
  * `arguments` arrive as a parsed object, not a JSON string). So this is a standalone adapter that reuses
  * the ADK's format-agnostic render helpers but maps history/tools/results to LiteRT's shapes.
@@ -32,6 +32,7 @@ import { resolveToolCallParser } from '../chat_common/tool_parsers'
 import { resolveGenerationOptions } from '../chat_common/generation'
 import { resolveReasoningParser } from '../chat_common/reasoning_parsers'
 import { InMemorySpoolStore } from '@nhtio/adk/batteries/storage/in_memory'
+import { LITERT_CPU_BACKEND, LITERT_GPU_BACKEND } from './provider_constants'
 import { isGpuOutOfMemoryError, probeGpuBudget } from '../chat_common/gpu_budget'
 import {
   looksLikeSpooledArtifact,
@@ -75,6 +76,7 @@ import {
   defaultBuildLiteRtConversationInput,
   defaultCreateLiteRtStreamAccumulator,
   renderMediaToLiteRtContent,
+  mergeLiteRtToolCalls,
 } from './helpers'
 import type { Tool } from '@nhtio/adk/common'
 import type { ParsedToolCall } from '../chat_common/tool_parsers'
@@ -370,21 +372,20 @@ export class LiteRtLmAdapter {
   }
 
   /**
-   * Release the loaded engine's native resources (`Engine.delete()`), then drop the cached reference.
+   * Release the loaded engine's native resources (`Engine.close()`), then drop the cached reference.
    *
    * @remarks
    * `reset()` only nulls the JS reference; the LiteRT engine holds a WebGPU device + compiled graph that
    * stay alive until GC. Loading many `.litertlm` engines back-to-back in one browser session accumulates
-   * those until the GPU heap is exhausted. `@litert-lm/core`'s `Engine` exposes `delete()` — this settles
-   * any in-flight load, awaits `delete()`, swallows a teardown error (teardown must not throw), and
+   * those until the GPU heap is exhausted. `@litert-lm/core`'s `Engine` exposes `close()` — this settles
+   * any in-flight load, awaits `close()`, swallows a teardown error (teardown must not throw), and
    * finishes with `reset()`. Idempotent and safe when nothing is loaded.
    */
   async dispose(): Promise<void> {
     const engine = this.#engine ?? (await this.#enginePromise?.catch(() => undefined))
-    const withDelete = engine as { delete?: () => unknown } | undefined
-    if (typeof withDelete?.delete === 'function') {
+    if (engine) {
       try {
-        await Promise.resolve(withDelete.delete())
+        await engine.close()
       } catch {
         // teardown must not throw
       }
@@ -422,10 +423,15 @@ export class LiteRtLmAdapter {
     const settings: LiteRtEngineSettings = {
       model: merged.model as LiteRtEngineSettings['model'],
     }
-    if (merged.backend !== undefined) settings.backend = merged.backend as never
-    if (merged.maxNumTokens !== undefined) {
-      settings.mainExecutorSettings = { maxNumTokens: merged.maxNumTokens }
-    }
+    if (merged.backend !== undefined) settings.backend = merged.backend
+    if (merged.maxNumTokens !== undefined) settings.maxNumTokens = merged.maxNumTokens
+    const gen = this.#gen(merged)
+    // LiteRT accepts CPU or GPU for modality encoders, even when the text backend is GPU_ARTISAN.
+    const modalityBackend =
+      merged.backend === LITERT_CPU_BACKEND ? LITERT_CPU_BACKEND : LITERT_GPU_BACKEND
+    if (gen.multimodal.image) settings.visionBackend = modalityBackend
+    if (gen.multimodal.audio) settings.audioBackend = modalityBackend
+    if (merged.onInitProgress) settings.onModelLoadProgress = merged.onInitProgress
     return settings
   }
 
@@ -443,8 +449,7 @@ export class LiteRtLmAdapter {
     }
     const modelLabel = litertModelLabel(merged.model)
     this.#enginePromise ??= (async () => {
-      // LiteRT 0.13.1 reports no granular download progress (Engine.create takes no callback), so
-      // `loading` is a coarse start marker — the WebGPU/wasm boot happens inside Engine.create.
+      // The lifecycle marker is coarse; native model download progress is forwarded separately.
       emitLifecycle(merged, 'litert_lm', modelLabel, 'loading', {
         detail: 'loading model + booting WebGPU runtime',
       })
@@ -454,10 +459,7 @@ export class LiteRtLmAdapter {
           merged.createEngine ??
           (async ({ engineSettings: settings }) => {
             const { Engine } = await import('@litert-lm/core')
-            return (await Engine.create(
-              settings as never,
-              merged.inputPromptAsHint
-            )) as LiteRtLmEngine
+            return Engine.create(settings, merged.inputPromptAsHint)
           })
         // `Engine.create` is one opaque call covering both the (stream-fed) download and the WebGPU
         // shader/graph compilation. The compile span is the slow, otherwise-invisible part — mark it as
@@ -674,8 +676,12 @@ export class LiteRtLmAdapter {
           b.messages += m.content ? tallyTok(m.content as Tokenizable) : 0
         for (const t of ctx.turnThoughts) b.thoughts += tallyTok(t.content as Tokenizable)
         for (const item of renderedToolCallResults.values()) {
-          const tr = (item as { tool_response?: { response?: { content?: string } } }).tool_response
-          b.toolResults += tally(tr?.response?.content ?? '')
+          if (item.type !== 'tool_response') continue
+          const response = item.response
+          const content = isObject(response) ? response.content : response
+          b.toolResults += tally(
+            typeof content === 'string' ? content : (JSON.stringify(content) ?? '')
+          )
         }
         let total =
           b.system +
@@ -773,7 +779,11 @@ export class LiteRtLmAdapter {
       // 6. Resolve engine + create the conversation.
       const sessionConfig = self.#sessionConfig(merged)
       const conversationConfig: LiteRtConversationConfig = {
-        preface,
+        preface: {
+          ...preface,
+          messages: [...(preface.messages ?? []), ...turnMessages.slice(0, -1)],
+        },
+        automaticToolCalling: false,
         ...(sessionConfig ? { sessionConfig } : {}),
         ...(merged.enableConstrainedDecoding !== undefined
           ? { enableConstrainedDecoding: merged.enableConstrainedDecoding }
@@ -788,7 +798,7 @@ export class LiteRtLmAdapter {
       let conversation: LiteRtLmConversation
       try {
         const engine = await self.#resolveEngine(merged)
-        conversation = await engine.createConversation(conversationConfig as never)
+        conversation = await engine.createConversation(conversationConfig)
       } catch (err) {
         ctx.nack(toLiteRtGenerationError(err, oomNote))
         return
@@ -813,9 +823,9 @@ export class LiteRtLmAdapter {
             kind: 'rendered-prompt',
             // The assembled preface object verbatim — carries the system message text (prompt-delivery
             // folds the tool block in here) and, for native delivery, the tool list on `preface.tools`.
-            preface,
-            messages: turnMessages,
-            tools: (preface as { tools?: unknown })?.tools,
+            preface: conversationConfig.preface,
+            messages: turnMessages.length > 0 ? [turnMessages[turnMessages.length - 1]] : [],
+            tools: conversationConfig.preface?.tools,
             streamed: stream,
             streamId: dispatchStreamId,
           })
@@ -832,346 +842,406 @@ export class LiteRtLmAdapter {
           /* cancel is best-effort */
         }
       }
-      if (ctx.abortSignal.aborted) {
-        onAbort()
-        return
-      }
-      ctx.abortSignal.addEventListener('abort', onAbort, { once: true })
-
-      // ── Tool execution + persistence (args already an object — no JSON.parse) ──
-      const executeAndPersistToolCall = async (call: AssembledLiteRtToolCall): Promise<void> => {
-        const tool = ctx.tools.get(call.name)
-        const completedAt = nowIso()
-
-        if (!call.argsWellFormed) {
-          const toolName = normalizeToolName(call.name)
-          const err = new E_LITERT_LM_INVALID_TOOL_CALL_ARGS([
-            'must be a JSON object',
-            JSON.stringify(call.args),
-          ])
-          const results = new Tokenizable(err.message)
-          helpers.reportToolCall(call.id, { tool: toolName, args: {} })
-          helpers.reportToolCall(call.id, {
-            results,
-            isError: true,
-            isComplete: true,
-          })
-          await ctx.storeToolCall(
-            new ToolCall({
-              id: call.id,
-              tool: toolName,
-              args: {},
-              checksum: computeChecksum(toolName, {}),
-              isComplete: true,
-              isError: true,
-              results,
-              createdAt: completedAt,
-              updatedAt: completedAt,
-              completedAt,
-            })
-          )
+      try {
+        if (ctx.abortSignal.aborted) {
+          onAbort()
           return
         }
+        ctx.abortSignal.addEventListener('abort', onAbort, { once: true })
 
-        if (!tool) {
-          const toolName = normalizeToolName(call.name)
-          const available = ctx.tools
-            .all()
-            .map((t) => t.name)
-            .sort()
-          const errText =
-            available.length > 0
-              ? `Tool not found: ${toolName}. Available tools: ${available.join(', ')}.`
-              : `Tool not found: ${toolName}. No tools are available this turn.`
-          const results = new Tokenizable(errText)
-          helpers.reportToolCall(call.id, { tool: toolName, args: call.args })
-          helpers.reportToolCall(call.id, {
-            results,
-            isError: true,
-            isComplete: true,
-          })
-          await ctx.storeToolCall(
-            new ToolCall({
-              id: call.id,
-              tool: toolName,
-              args: call.args,
-              checksum: computeChecksum(toolName, call.args),
-              isComplete: true,
-              isError: true,
+        // ── Tool execution + persistence (args already an object — no JSON.parse) ──
+        const executeAndPersistToolCall = async (call: AssembledLiteRtToolCall): Promise<void> => {
+          const tool = ctx.tools.get(call.name)
+          const completedAt = nowIso()
+
+          if (!call.argsWellFormed) {
+            const toolName = normalizeToolName(call.name)
+            const err = new E_LITERT_LM_INVALID_TOOL_CALL_ARGS([
+              'must be a JSON object',
+              JSON.stringify(call.args),
+            ])
+            const results = new Tokenizable(err.message)
+            helpers.reportToolCall(call.id, { tool: toolName, args: {} })
+            helpers.reportToolCall(call.id, {
               results,
-              createdAt: completedAt,
-              updatedAt: completedAt,
-              completedAt,
+              isError: true,
+              isComplete: true,
             })
-          )
-          return
-        }
-
-        helpers.reportToolCall(call.id, { tool: tool.name, args: call.args })
-        const isArtifactTool = ArtifactTool.isArtifactTool(tool)
-        let results: Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[] =
-          new Tokenizable('')
-        let toolHadError = false
-        try {
-          const raw = await tool.executor(ctx)(call.args)
-          if (isArtifactTool) {
-            results = Tokenizable.isTokenizable(raw)
-              ? raw
-              : typeof raw === 'string'
-                ? new Tokenizable(raw)
-                : (() => {
-                    throw new Error(
-                      `ArtifactTool "${tool.name}" returned a non-string/non-Tokenizable value`
-                    )
-                  })()
-          } else if (Media.isMedia(raw)) {
-            results = raw
-          } else if (Array.isArray(raw) && raw.length > 0 && raw.every((m) => Media.isMedia(m))) {
-            results = raw as Media[]
-          } else if (looksLikeSpooledArtifact(raw)) {
-            results = raw as SpooledArtifact
-          } else if (typeof raw === 'string' || isInstanceOf(raw, 'Uint8Array', Uint8Array)) {
-            const reader = await spoolStore.write(call.id, raw as string | Uint8Array)
-            const ArtifactCtor = (tool as Tool).artifactConstructor?.() ?? SpooledArtifact
-            results = new ArtifactCtor(reader)
-          } else {
-            const reader = await spoolStore.write(call.id, String(raw))
-            const ArtifactCtor = (tool as Tool).artifactConstructor?.() ?? SpooledArtifact
-            results = new ArtifactCtor(reader)
+            await ctx.storeToolCall(
+              new ToolCall({
+                id: call.id,
+                tool: toolName,
+                args: {},
+                checksum: computeChecksum(toolName, {}),
+                isComplete: true,
+                isError: true,
+                results,
+                createdAt: completedAt,
+                updatedAt: completedAt,
+                completedAt,
+              })
+            )
+            return
           }
-        } catch (err) {
-          toolHadError = true
-          let detailMsg = isError(err) ? err.message : String(err)
-          if (isError(err) && isError(err.cause) && err.cause.message !== err.message) {
-            detailMsg = `${detailMsg} ${err.cause.message}`
-          }
-          results = new Tokenizable(detailMsg)
-        }
-        helpers.reportToolCall(call.id, {
-          results,
-          isError: toolHadError,
-          isComplete: true,
-        })
-        const completedAt2 = nowIso()
-        await ctx.storeToolCall(
-          new ToolCall({
-            id: call.id,
-            tool: tool.name,
-            args: call.args,
-            checksum: computeChecksum(tool.name, call.args),
-            isComplete: true,
-            isError: toolHadError,
-            results,
-            fromArtifactTool: isArtifactTool,
-            // ArtifactTool results are the documented exception: they inline the slice the model queried
-            // from a prior artifact (handing back a handle to a query result would be recursion). Every
-            // other result keeps the secure default (inline:false → handle).
-            inline: isArtifactTool,
-            createdAt: completedAt2,
-            updatedAt: completedAt2,
-            completedAt: completedAt2,
-          })
-        )
-      }
 
-      const assembleCalls = (raw: ReadonlyArray<ParsedToolCall>): AssembledLiteRtToolCall[] =>
-        raw.map((c) => ({
-          id: uuidv6(),
-          name: c.name,
-          args: isObject(c.arguments) ? (c.arguments as Record<string, unknown>) : {},
-          argsWellFormed: isObject(c.arguments),
-        }))
-
-      // Parse the full generated text → reasoning + clean prose + tool calls, then persist.
-      // LiteRT-LM (v0.13.1) is text-only: tool calls + reasoning arrive as text in `content`, in the
-      // model family's format, parsed here via the shared parser layer.
-      const toolNames = ctx.tools.visible().map((t) => t.name)
-      // Run the optional media-output extractor over the raw LiteRT generation result, persisting each
-      // generated media via `ctx.storeMediaBytes` and building first-party `Media`. Returns [] when no hook
-      // is configured (today's text-only output, unchanged).
-      const collectGeneratedMedia = async (raw: unknown): Promise<Media[]> => {
-        if (!merged.extractMediaOutputs || raw === undefined) return []
-        const outputs = await merged.extractMediaOutputs(raw)
-        const media: Media[] = []
-        for (const o of outputs) {
-          const id = uuidv6()
-          const reader = await ctx.storeMediaBytes(id, o.bytes)
-          media.push(
-            Media.toolGenerated({
-              id,
-              kind: o.kind,
-              mimeType: o.mimeType,
-              filename: o.filename ?? `${id}.${o.kind}`,
-              reader,
+          if (!tool) {
+            const toolName = normalizeToolName(call.name)
+            const available = ctx.tools
+              .all()
+              .map((t) => t.name)
+              .sort()
+            const errText =
+              available.length > 0
+                ? `Tool not found: ${toolName}. Available tools: ${available.join(', ')}.`
+                : `Tool not found: ${toolName}. No tools are available this turn.`
+            const results = new Tokenizable(errText)
+            helpers.reportToolCall(call.id, { tool: toolName, args: call.args })
+            helpers.reportToolCall(call.id, {
+              results,
+              isError: true,
+              isComplete: true,
             })
-          )
-        }
-        return media
-      }
+            await ctx.storeToolCall(
+              new ToolCall({
+                id: call.id,
+                tool: toolName,
+                args: call.args,
+                checksum: computeChecksum(toolName, call.args),
+                isComplete: true,
+                isError: true,
+                results,
+                createdAt: completedAt,
+                updatedAt: completedAt,
+                completedAt,
+              })
+            )
+            return
+          }
 
-      const finishFromText = async (
-        rawText: string,
-        streamId: string,
-        streamedProse: boolean,
-        generatedMedia: Media[] = []
-      ): Promise<void> => {
-        // Strip non-semantic envelope/turn-boundary special tokens (Llama/ChatML wrappers) before
-        // parsing — the streamed text can retain them, and they'd make the JSON parsers decline a valid
-        // call. Excludes every token the parsers key on. Idempotent when none are present.
-        const fullText = stripEnvelopeSpecialTokens(rawText)
-        const reasoned = reasoningParser(fullText)
-        const parsed = toolCallParser(reasoned.cleanedText, { toolNames })
-        const cleanText = parsed.cleanedText
-
-        // Raw-generation observability tap: surface what the model emitted vs. what parsed, before any
-        // persistence. Purely observational — swallow callback errors so a misbehaving observer can
-        // never corrupt the generation path.
-        if (merged.onRawGeneration) {
+          helpers.reportToolCall(call.id, { tool: tool.name, args: call.args })
+          const isArtifactTool = ArtifactTool.isArtifactTool(tool)
+          let results: Tokenizable | SpooledArtifact | SpooledArtifact[] | Media | Media[] =
+            new Tokenizable('')
+          let toolHadError = false
           try {
-            merged.onRawGeneration({
-              rawText: fullText,
-              cleanedText: cleanText,
-              reasoning: reasoned.reasoning,
-              toolCalls: parsed.calls,
-              streamed: streamedProse,
-              streamId,
+            const raw = await tool.executor(ctx)(call.args)
+            if (isArtifactTool) {
+              results = Tokenizable.isTokenizable(raw)
+                ? raw
+                : typeof raw === 'string'
+                  ? new Tokenizable(raw)
+                  : (() => {
+                      throw new Error(
+                        `ArtifactTool "${tool.name}" returned a non-string/non-Tokenizable value`
+                      )
+                    })()
+            } else if (Media.isMedia(raw)) {
+              results = raw
+            } else if (Array.isArray(raw) && raw.length > 0 && raw.every((m) => Media.isMedia(m))) {
+              results = raw as Media[]
+            } else if (looksLikeSpooledArtifact(raw)) {
+              results = raw as SpooledArtifact
+            } else if (typeof raw === 'string' || isInstanceOf(raw, 'Uint8Array', Uint8Array)) {
+              const reader = await spoolStore.write(call.id, raw as string | Uint8Array)
+              const ArtifactCtor = (tool as Tool).artifactConstructor?.() ?? SpooledArtifact
+              results = new ArtifactCtor(reader)
+            } else {
+              const reader = await spoolStore.write(call.id, String(raw))
+              const ArtifactCtor = (tool as Tool).artifactConstructor?.() ?? SpooledArtifact
+              results = new ArtifactCtor(reader)
+            }
+          } catch (err) {
+            toolHadError = true
+            let detailMsg = isError(err) ? err.message : String(err)
+            if (isError(err) && isError(err.cause) && err.cause.message !== err.message) {
+              detailMsg = `${detailMsg} ${err.cause.message}`
+            }
+            results = new Tokenizable(detailMsg)
+          }
+          helpers.reportToolCall(call.id, {
+            results,
+            isError: toolHadError,
+            isComplete: true,
+          })
+          const completedAt2 = nowIso()
+          await ctx.storeToolCall(
+            new ToolCall({
+              id: call.id,
+              tool: tool.name,
+              args: call.args,
+              checksum: computeChecksum(tool.name, call.args),
+              isComplete: true,
+              isError: toolHadError,
+              results,
+              fromArtifactTool: isArtifactTool,
+              // ArtifactTool results are the documented exception: they inline the slice the model queried
+              // from a prior artifact (handing back a handle to a query result would be recursion). Every
+              // other result keeps the secure default (inline:false → handle).
+              inline: isArtifactTool,
+              createdAt: completedAt2,
+              updatedAt: completedAt2,
+              completedAt: completedAt2,
             })
-          } catch {
-            /* observer errors are non-fatal */
+          )
+        }
+
+        const assembleCalls = (raw: ReadonlyArray<ParsedToolCall>): AssembledLiteRtToolCall[] =>
+          raw.map((c) => ({
+            id: uuidv6(),
+            name: c.name,
+            args: isObject(c.arguments) ? (c.arguments as Record<string, unknown>) : {},
+            argsWellFormed: isObject(c.arguments),
+          }))
+
+        // Parse the full generated text → reasoning + clean prose + tool calls, then persist.
+        // Text-form tool calls and reasoning are parsed as a fallback for models that emit them.
+        const toolNames = ctx.tools.visible().map((t) => t.name)
+        // Run the optional media-output extractor over the raw LiteRT generation result, persisting each
+        // generated media via `ctx.storeMediaBytes` and building first-party `Media`. Returns [] when no hook
+        // is configured (today's text-only output, unchanged).
+        const collectGeneratedMedia = async (raw: unknown): Promise<Media[]> => {
+          if (!merged.extractMediaOutputs || raw === undefined) return []
+          const outputs = await merged.extractMediaOutputs(raw)
+          const media: Media[] = []
+          for (const o of outputs) {
+            const id = uuidv6()
+            const reader = await ctx.storeMediaBytes(id, o.bytes)
+            media.push(
+              Media.toolGenerated({
+                id,
+                kind: o.kind,
+                mimeType: o.mimeType,
+                filename: o.filename ?? `${id}.${o.kind}`,
+                reader,
+              })
+            )
+          }
+          return media
+        }
+
+        const finishFromText = async (
+          rawText: string,
+          streamId: string,
+          streamedProse: boolean,
+          generatedMedia: Media[] = [],
+          nativeCalls: LiteRtMessage['tool_calls'] = [],
+          nativeReasoning: string[] = []
+        ): Promise<void> => {
+          // Strip non-semantic envelope/turn-boundary special tokens (Llama/ChatML wrappers) before
+          // parsing — the streamed text can retain them, and they'd make the JSON parsers decline a valid
+          // call. Excludes every token the parsers key on. Idempotent when none are present.
+          const fullText = stripEnvelopeSpecialTokens(rawText)
+          const reasoned = reasoningParser(fullText)
+          const parsed =
+            nativeCalls.length > 0
+              ? { cleanedText: reasoned.cleanedText, calls: [] }
+              : toolCallParser(reasoned.cleanedText, { toolNames })
+          const cleanText = parsed.cleanedText
+          const reasoning = [...nativeReasoning, ...reasoned.reasoning].filter(
+            (trace) => trace.trim().length > 0
+          )
+          const observedCalls =
+            nativeCalls.length > 0
+              ? nativeCalls.map((call) => ({
+                  name: call.function.name,
+                  arguments: call.function.arguments,
+                }))
+              : parsed.calls
+
+          // Raw-generation observability tap: surface what the model emitted vs. what parsed, before any
+          // persistence. Purely observational — swallow callback errors so a misbehaving observer can
+          // never corrupt the generation path.
+          if (merged.onRawGeneration) {
+            try {
+              merged.onRawGeneration({
+                rawText: fullText,
+                cleanedText: cleanText,
+                reasoning: [...reasoning],
+                toolCalls: structuredClone(observedCalls) as unknown as ParsedToolCall[],
+                streamed: streamedProse,
+                streamId,
+              })
+            } catch {
+              /* observer errors are non-fatal */
+            }
+          }
+
+          // Drop empty/whitespace traces — a model's no-think artifact carries no information.
+          for (const trace of reasoning) {
+            const id = uuidv6()
+            helpers.reportThought(id, trace, { isComplete: true })
+            await ctx.storeThought(
+              new Thought({
+                id,
+                content: trace,
+                identity: selfIdentity,
+                createdAt: nowIso(),
+                updatedAt: nowIso(),
+              })
+            )
+          }
+
+          // Persist the assistant message when there is clean prose OR generated media. A media-only turn
+          // (empty text + attachment) is legitimate; a turn with neither stores nothing (unchanged).
+          if (cleanText.length > 0 || generatedMedia.length > 0) {
+            if (streamedProse) helpers.reportMessage(streamId, '', { isComplete: true })
+            else if (cleanText.length > 0)
+              helpers.reportMessage(streamId, cleanText, { isComplete: true })
+            await ctx.storeMessage(
+              new Message({
+                id: streamId,
+                role: 'assistant',
+                ...(cleanText.length > 0 ? { content: cleanText } : {}),
+                ...(generatedMedia.length > 0 ? { attachments: generatedMedia } : {}),
+                identity: selfIdentity,
+                createdAt: nowIso(),
+                updatedAt: nowIso(),
+              })
+            )
+          }
+
+          const calls =
+            nativeCalls.length > 0
+              ? nativeCalls.map((call) => ({
+                  id: uuidv6(),
+                  name: call.function.name,
+                  args: call.function.arguments,
+                  argsWellFormed: isObject(call.function.arguments),
+                }))
+              : assembleCalls(parsed.calls)
+          if (calls.length === 0) {
+            if (merged.autoAck) ctx.ack()
+            return
+          }
+          for (const call of calls) {
+            if (ctx.abortSignal.aborted) return
+            await executeAndPersistToolCall(call)
           }
         }
 
-        // Drop empty/whitespace traces — a model's no-think artifact carries no information.
-        for (const trace of reasoned.reasoning) {
-          if (trace.trim().length === 0) continue
-          const id = uuidv6()
-          helpers.reportThought(id, trace, { isComplete: true })
-          await ctx.storeThought(
-            new Thought({
-              id,
-              content: trace,
-              identity: selfIdentity,
-              createdAt: nowIso(),
-              updatedAt: nowIso(),
+        const lifecycleModel = litertModelLabel(merged.model)
+        emitLifecycle(merged, 'litert_lm', lifecycleModel, 'generating')
+
+        // ── Streaming path ──
+        if (stream) {
+          const accumulator = h.createLiteRtStreamAccumulator()
+          const streamId = dispatchStreamId
+          let proseStopped = false
+          let streamedProse = false
+
+          let readable: ReadableStream<LiteRtMessage>
+          try {
+            readable = conversation.sendMessageStream(turnMessages.at(-1) ?? '')
+          } catch (err) {
+            emitLifecycle(merged, 'litert_lm', lifecycleModel, 'error', {
+              error: err,
             })
-          )
-        }
+            ctx.nack(toLiteRtGenerationError(err, oomNote))
+            return
+          }
 
-        // Persist the assistant message when there is clean prose OR generated media. A media-only turn
-        // (empty text + attachment) is legitimate; a turn with neither stores nothing (unchanged).
-        if (cleanText.length > 0 || generatedMedia.length > 0) {
-          if (streamedProse) helpers.reportMessage(streamId, '', { isComplete: true })
-          else if (cleanText.length > 0)
-            helpers.reportMessage(streamId, cleanText, { isComplete: true })
-          await ctx.storeMessage(
-            new Message({
-              id: streamId,
-              role: 'assistant',
-              ...(cleanText.length > 0 ? { content: cleanText } : {}),
-              ...(generatedMedia.length > 0 ? { attachments: generatedMedia } : {}),
-              identity: selfIdentity,
-              createdAt: nowIso(),
-              updatedAt: nowIso(),
-            })
-          )
-        }
-
-        const calls = assembleCalls(parsed.calls)
-        if (calls.length === 0) {
-          if (merged.autoAck) ctx.ack()
-          return
-        }
-        for (const call of calls) {
-          if (ctx.abortSignal.aborted) return
-          await executeAndPersistToolCall(call)
-        }
-      }
-
-      const lifecycleModel = litertModelLabel(merged.model)
-      emitLifecycle(merged, 'litert_lm', lifecycleModel, 'generating')
-
-      // ── Streaming path ──
-      if (stream) {
-        const accumulator = h.createLiteRtStreamAccumulator()
-        const streamId = dispatchStreamId
-        let proseStopped = false
-        let streamedProse = false
-
-        let readable: ReadableStream<LiteRtMessage>
-        try {
-          readable = conversation.sendMessageStreaming(
-            turnMessages as never
-          ) as ReadableStream<LiteRtMessage>
-        } catch (err) {
-          emitLifecycle(merged, 'litert_lm', lifecycleModel, 'error', {
-            error: err,
-          })
-          ctx.nack(toLiteRtGenerationError(err, oomNote))
-          return
-        }
-
-        let lastChunk: LiteRtMessage | undefined
-        try {
-          const reader = readable.getReader()
-          while (true) {
-            if (ctx.abortSignal.aborted) {
-              await reader.cancel().catch(() => undefined)
-              return
-            }
-            const { value: chunk, done } = await reader.read()
-            if (done) break
-            if (!chunk) continue
-            lastChunk = chunk
-            const { contentDelta } = accumulator.feed(chunk)
-            if (contentDelta.length > 0 && !proseStopped) {
-              // Once the buffered output shows any tool-call/reasoning marker, stop streaming prose;
-              // the authoritative clean message is persisted after the stream drains.
-              if (TEXT_MARKUP_MARKERS.some((m) => accumulator.content().includes(m))) {
-                proseStopped = true
-              } else {
-                streamedProse = true
-                helpers.reportMessage(streamId, contentDelta)
+          let lastChunk: LiteRtMessage | undefined
+          let nativeCalls: NonNullable<LiteRtMessage['tool_calls']> = []
+          const nativeReasoning = new Map<string, string>()
+          try {
+            const reader = readable.getReader()
+            while (true) {
+              if (ctx.abortSignal.aborted) {
+                await reader.cancel().catch(() => undefined)
+                return
+              }
+              const { value: chunk, done } = await reader.read()
+              if (done) break
+              if (!chunk) continue
+              if (chunk.finish_reason) {
+                helpers.reportGenerationStats({
+                  provider: 'litert_lm',
+                  model: lifecycleModel,
+                  finishReason:
+                    chunk.finish_reason === 'max_tokens' ? 'length' : chunk.finish_reason,
+                  raw: { finish_reason: chunk.finish_reason, executor_stats: chunk.executor_stats },
+                })
+              }
+              if (chunk.content !== undefined || chunk.channels || chunk.tool_calls)
+                lastChunk = chunk
+              if (chunk.tool_calls)
+                nativeCalls = mergeLiteRtToolCalls(nativeCalls, chunk.tool_calls)
+              for (const [name, text] of Object.entries(chunk.channels ?? {})) {
+                nativeReasoning.set(name, (nativeReasoning.get(name) ?? '') + text)
+              }
+              const { contentDelta } = accumulator.feed(chunk)
+              if (contentDelta.length > 0 && !proseStopped) {
+                // Once the buffered output shows any tool-call/reasoning marker, stop streaming prose;
+                // the authoritative clean message is persisted after the stream drains.
+                if (TEXT_MARKUP_MARKERS.some((m) => accumulator.content().includes(m))) {
+                  proseStopped = true
+                } else {
+                  streamedProse = true
+                  helpers.reportMessage(streamId, contentDelta)
+                }
               }
             }
+          } catch (err) {
+            if (ctx.abortSignal.aborted) return
+            emitLifecycle(merged, 'litert_lm', lifecycleModel, 'error', {
+              error: err,
+            })
+            ctx.nack(toLiteRtGenerationError(err, oomNote))
+            return
           }
+
+          const streamMedia = await collectGeneratedMedia(lastChunk)
+          await finishFromText(
+            accumulator.content(),
+            streamId,
+            streamedProse,
+            streamMedia,
+            nativeCalls,
+            [...nativeReasoning.values()]
+          )
+          emitLifecycle(merged, 'litert_lm', lifecycleModel, 'complete')
+          return
+        }
+
+        // ── Non-streaming path ──
+        let final: LiteRtMessage
+        try {
+          final = await conversation.sendMessage(turnMessages.at(-1) ?? '')
         } catch (err) {
-          if (ctx.abortSignal.aborted) return
           emitLifecycle(merged, 'litert_lm', lifecycleModel, 'error', {
             error: err,
           })
           ctx.nack(toLiteRtGenerationError(err, oomNote))
           return
         }
-
-        const streamMedia = await collectGeneratedMedia(lastChunk)
-        await finishFromText(accumulator.content(), streamId, streamedProse, streamMedia)
-        emitLifecycle(merged, 'litert_lm', lifecycleModel, 'complete')
-        return
-      }
-
-      // ── Non-streaming path ──
-      let final: LiteRtMessage
-      try {
-        final = (await conversation.sendMessage(turnMessages as never)) as LiteRtMessage
-      } catch (err) {
-        emitLifecycle(merged, 'litert_lm', lifecycleModel, 'error', {
-          error: err,
-        })
-        ctx.nack(toLiteRtGenerationError(err, oomNote))
-        return
-      }
-      const contentText =
-        typeof final.content === 'string'
-          ? final.content
-          : Array.isArray(final.content)
+        const contentText =
+          typeof final.content === 'string'
             ? final.content
-                .filter((i) => i.type === 'text' && typeof i.text === 'string')
-                .map((i) => i.text)
-                .join('')
-            : ''
-      const nonStreamMedia = await collectGeneratedMedia(final)
-      await finishFromText(contentText, dispatchStreamId, false, nonStreamMedia)
-      emitLifecycle(merged, 'litert_lm', lifecycleModel, 'complete')
+            : Array.isArray(final.content)
+              ? final.content.flatMap((i) => (i.type === 'text' ? [i.text] : [])).join('')
+              : ''
+        if (final.finish_reason) {
+          helpers.reportGenerationStats({
+            provider: 'litert_lm',
+            model: lifecycleModel,
+            finishReason: final.finish_reason === 'max_tokens' ? 'length' : final.finish_reason,
+            raw: { finish_reason: final.finish_reason, executor_stats: final.executor_stats },
+          })
+        }
+        const nonStreamMedia = await collectGeneratedMedia(final)
+        await finishFromText(
+          contentText,
+          dispatchStreamId,
+          false,
+          nonStreamMedia,
+          final.tool_calls,
+          Object.values(final.channels ?? {})
+        )
+        emitLifecycle(merged, 'litert_lm', lifecycleModel, 'complete')
+      } finally {
+        ctx.abortSignal.removeEventListener('abort', onAbort)
+        await conversation.close().catch(() => undefined)
+      }
     }
   }
 }

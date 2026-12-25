@@ -2,11 +2,8 @@
  * Runtime-agnostic tool-call text parsers for text-only LLM batteries.
  *
  * @remarks
- * **Why this exists.** On-device runtimes like transformers.js and LiteRT-LM (v0.13.1) are
- * text-in / text-out: they inject tool definitions into the chat template, but the model emits its
- * tool calls as **raw text in the assistant message**, in a format specific to the model family it
- * was fine-tuned on. Unlike the OpenAI/Ollama wire batteries — where the provider returns a
- * structured `tool_calls` array — these batteries must parse the call out of the text themselves.
+ * **Why this exists.** Some on-device models emit tool calls as family-specific raw text.
+ * These parsers provide a fallback even when a runtime also supports structured tool calls.
  *
  * This mirrors how vLLM / SGLang / Ollama do it: one **post-hoc** parser per model family, selected
  * by a flag, run *after* generation (sub-millisecond, fails gracefully, never constrains decoding).

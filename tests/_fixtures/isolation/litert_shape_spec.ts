@@ -2,8 +2,8 @@ import { event, method, resolveIsolatedServiceSpec, stream } from '@nhtio/adk/ba
 
 /**
  * Shared isolated-service spec proving the battery can host a LiteRT-LM-shaped engine (WP5 Proof A).
- * Mirrors the REAL `@litert-lm/core` 0.13.1 surface the adapter drives — `Engine.create` /
- * `createConversation` / `delete` + `Conversation.sendMessage` / `sendMessageStreaming` / `cancel` (see
+ * Mirrors the `@litert-lm/core` 0.21.0 surface the adapter drives — `Engine.create` /
+ * `createConversation` / `close` + `Conversation.sendMessage` / `sendMessageStream` / `cancel` (see
  * `src/batteries/llm/litert_lm/adapter.ts`) — flattened into one guest service (one engine, one live
  * conversation, all the adapter ever needs). Deliberately omits a `sizeInTokens`-style member: no such
  * method exists anywhere in the installed `.d.ts` (confirmed via `engine.d.ts`/`conversation.d.ts` + a
@@ -21,13 +21,13 @@ export const litertShapeSpec = resolveIsolatedServiceSpec({
     send: method<[unknown], string>(),
     /** Mirrors `conversation.cancel()`. */
     cancel: method<[], void>(),
-    /** Mirrors `engine.delete()`. */
+    /** Mirrors `engine.close()`. */
     dispose: method<[], void>(),
     /** DEV/TEST ONLY: simulate a WebGPU device loss, emitting `deviceLost`. */
     loseDevice: method<[], void>(),
   },
   streams: {
-    /** Mirrors `conversation.sendMessageStreaming(messages)` — deltas are the prompt's words. */
+    /** Mirrors `conversation.sendMessageStream(message)` — deltas are the prompt's words. */
     sendStreaming: stream<[unknown], string>(),
   },
   events: {

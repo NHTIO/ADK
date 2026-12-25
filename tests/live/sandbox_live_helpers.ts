@@ -13,6 +13,7 @@ import {
   derivedRulesFromSrt,
   DANGEROUS_FILES,
   DANGEROUS_DIRECTORIES,
+  reproduceMandatoryDeny,
 } from '../../src/batteries/sandbox/node/fs_node'
 import type { SandboxPolicy } from '../../src/batteries/sandbox/types'
 import type { SrtEnforcerOptions } from '../../src/batteries/sandbox/node/srt_enforcer'
@@ -76,11 +77,22 @@ export async function run(
 export async function nodeFor(
   _enforcer: Awaited<ReturnType<typeof makeEnforcer>>,
   policy: SandboxPolicy,
-  mandatory: readonly string[] = []
+  mandatory: { entries: readonly string[]; literalEntries: readonly string[]; anchor?: string } = {
+    entries: [],
+    literalEntries: [],
+  }
 ) {
   // Prefer the enforcer's OWN admission snapshot — that is the shipped code path, and building a
   // parallel one would test the harness rather than the battery.
   const derived = _enforcer.effectivePolicy()
+  if (
+    platform === 'darwin' &&
+    mandatory.anchor === undefined &&
+    mandatory.literalEntries.length > 0 &&
+    derived?.mandatoryDeny.anchor
+  ) {
+    mandatory = { ...mandatory, anchor: resolve(mandatory.literalEntries[0], '..') }
+  }
   if (derived) {
     // Compile the glob rules through upstream's matcher before the (synchronous) evaluator runs.
     await primeGlobMatcher([
@@ -88,21 +100,17 @@ export async function nodeFor(
       ...derived.read.allowWithinDeny,
       ...derived.write.allowOnly,
       ...derived.write.denyWithinAllow,
-      ...mandatory,
+      ...mandatory.entries,
     ])
-    // BUT the snapshot cannot carry the mandatory-deny set: SRT exposes no function for it (it is
-    // injected at PROFILE GENERATION, `linuxGetMandatoryDenyPaths` is not exported, and
-    // `macGetMandatoryDenyPatterns` is not re-exported from the package index), so it is OUR
-    // reproduction and the caller supplies it. An earlier revision returned here and silently
-    // DISCARDED the `mandatory` argument, which made every mandatory-deny assertion evaluate
-    // against an empty set — `canWrite('.gitconfig')` came back `true` while the real child was
-    // denied, the exact "save_media out-permits the shell" divergence this suite exists to catch.
+    // The caller supplies the mandatory-deny reproduction for the live fixture's cwd.
     return createFsNode({
       ...derived,
       mandatoryDeny: {
         ...derived.mandatoryDeny,
         form: platform === 'linux' ? 'expanded-paths' : 'glob',
-        entries: mandatory,
+        entries: mandatory.entries,
+        literalEntries: mandatory.literalEntries,
+        anchor: mandatory.anchor,
         allowGitConfig: policy.filesystem.allowGitConfig ?? false,
         searchDepth: policy.filesystem.mandatoryDenySearchDepth ?? 3,
       },
@@ -118,7 +126,9 @@ export async function nodeFor(
       filesystemDisabled: policy.filesystem.disabled,
       mandatoryDeny: {
         form: platform === 'linux' ? 'expanded-paths' : 'glob',
-        entries: mandatory,
+        entries: mandatory.entries,
+        literalEntries: mandatory.literalEntries,
+        anchor: mandatory.anchor,
         allowGitConfig: policy.filesystem.allowGitConfig ?? false,
         searchDepth: policy.filesystem.mandatoryDenySearchDepth ?? 3,
       },
@@ -134,7 +144,16 @@ export function hasEffectivePolicy(enforcer: Awaited<ReturnType<typeof makeEnfor
 export function mandatoryNames(): string[] {
   return [...DANGEROUS_FILES, ...DANGEROUS_DIRECTORIES]
 }
-export function mandatoryFor(cwd: string, policy: SandboxPolicy): string[] {
+export function mandatoryFor(
+  cwd: string,
+  policy: SandboxPolicy
+): { entries: string[]; literalEntries: string[]; anchor?: string } {
+  if (platform === 'darwin')
+    return reproduceMandatoryDeny({
+      cwd,
+      platform,
+      allowGitConfig: policy.filesystem.allowGitConfig ?? false,
+    })
   const names = mandatoryNames()
   // FORM DIFFERS BY PLATFORM, and getting it wrong makes the agreement test assert against a deny
   // set the real profile never installed:
@@ -147,14 +166,8 @@ export function mandatoryFor(cwd: string, policy: SandboxPolicy): string[] {
   //    contradicts the depth-bound the same suite asserts.
   // So on Linux the caller must supply the paths that actually EXIST, and the depth bound is a
   // property of what the scan found rather than of the rule form.
-  const entries = names.flatMap((name) =>
-    platform === 'linux' ? [join(cwd, name)] : [join(cwd, name), `**/${name}`]
-  )
-  if (platform === 'darwin' || policy.filesystem.allowGitConfig === false)
-    entries.push(
-      join(cwd, '.git/hooks'),
-      join(cwd, '.git/config'),
-      ...(platform === 'darwin' ? ['**/.git/hooks/**', '**/.git/config'] : [])
-    )
-  return entries
+  const entries = names.map((name) => join(cwd, name))
+  if (policy.filesystem.allowGitConfig === false)
+    entries.push(join(cwd, '.git/hooks'), join(cwd, '.git/config'))
+  return { entries, literalEntries: [] }
 }

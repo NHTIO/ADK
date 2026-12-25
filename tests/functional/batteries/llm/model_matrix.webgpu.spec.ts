@@ -11,7 +11,7 @@
 // So it never runs in normal CI / `test:browser` (shared runners have no GPU). Each entry is still
 // gated on `'gpu' in navigator` (skips if the headed browser somehow lacks an adapter) AND on
 // TEST_MODEL_MATRIX=1. Adapter LOAD failures on probe entries (expectBrowserLoadProbe) are recorded as
-// DATA — a skipped assertion, not a hard failure — since "does this `.litertlm` load in 0.13.1?" is
+// DATA — a skipped assertion, not a hard failure — since "does this `.litertlm` load in 0.21.0?" is
 // itself the finding.
 
 import { describe, expect, it } from 'vitest'

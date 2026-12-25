@@ -331,9 +331,9 @@ describe('tool result wrapping', () => {
               role: 'assistant',
               content: '<tool_call>{"name":"read_file","arguments":{}}</tool_call>',
             })),
-            sendMessageStreaming: vi.fn(),
+            sendMessageStream: vi.fn(),
             cancel: vi.fn(),
-            delete: vi.fn(),
+            close: vi.fn(async () => undefined),
             getHistory: vi.fn(() => []),
           }
           const engine = { createConversation: vi.fn(async () => conversation) }

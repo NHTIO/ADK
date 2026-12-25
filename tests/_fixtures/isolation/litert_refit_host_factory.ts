@@ -22,13 +22,13 @@ export const makeCreateLiteRtLmEngineIsolated =
         await svc.api.createConversation(config)
         return {
           sendMessage: async (m: unknown) => ({ content: await svc.api.send(m) }),
-          sendMessageStreaming: (m: unknown) => svc.api.sendStreaming(m).pipeThrough(toContent()),
+          sendMessageStream: (m: unknown) => svc.api.sendStreaming(m).pipeThrough(toContent()),
           cancel: () => void svc.api.cancel(),
           getHistory: () => [],
-          delete: async () => undefined,
+          close: async () => undefined,
         }
       },
-      delete: async () => svc.dispose(),
+      close: async () => svc.dispose(),
     }
     services.set(engine, svc)
     return engine as unknown as LiteRtLmEngine

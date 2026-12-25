@@ -101,20 +101,38 @@ export interface DerivedRules {
     readonly readGlobs: 'native' | 'expanded'
     readonly writeGlobs: 'native' | 'dropped'
   }
-  /** Reads are deny-then-allow; allowWithinDeny wins. */
+  /** Reads default to allow; carve-outs do not override more specific denies. */
   readonly read: {
     readonly denyOnly: readonly string[]
     readonly allowWithinDeny: readonly string[]
+    /** Literal read denies, without glob interpretation. */
+    readonly literalDenyOnly: readonly string[]
+    /** Literal exceptions to read denies. */
+    readonly literalAllowWithinDeny: readonly string[]
+    /** Credential denies cannot be reopened by ordinary allowances. */
+    readonly credentialDenyOnly: readonly string[]
+    /** Library-owned exceptions to credential denies. */
+    readonly ownAllowWithinDeny: readonly string[]
+    /** Directories whose deny-glob expansion could not enumerate contents. */
+    readonly unlistableDenyDirs: readonly string[]
   }
   /** Writes are allow-only; denyWithinAllow wins. */
   readonly write: {
     readonly allowOnly: readonly string[]
     readonly denyWithinAllow: readonly string[]
+    /** Literal write allowances. */
+    readonly literalAllowOnly: readonly string[]
+    /** Literal exceptions to write allowances. */
+    readonly literalDenyWithinAllow: readonly string[]
   }
   /** Reproduced mandatory denies, with provenance because SRT does not expose this derivation. */
   readonly mandatoryDeny: {
     readonly form: 'glob' | 'expanded-paths'
     readonly entries: readonly string[]
+    /** Concrete paths, never interpreted as globs. */
+    readonly literalEntries: readonly string[]
+    /** Literal root for relative glob patterns, when provided. */
+    readonly anchor?: string
     readonly allowGitConfig: boolean
     readonly searchDepth: number
     readonly dotGitWasDirectory?: boolean

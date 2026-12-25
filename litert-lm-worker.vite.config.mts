@@ -17,7 +17,7 @@ import type { UserConfig, Plugin } from 'vite'
 // litert_lm_worker.ts + litert_lm_worker_proxy.ts.
 //
 // WASM CO-LOCATION — the glue resolves its .wasm via `new URL(".", self.location).href`, RELATIVE to the
-// worker's own URL. So the 4 assets at @litert-lm/core/wasm/ (litertlm_wasm_internal.{js,wasm},
+// worker's own URL. So the 8 assets at @litert-lm/core/wasm/ (litertlm_wasm_internal.{js,wasm},
 // litertlm_wasm_compat_internal.{js,wasm}) MUST sit next to litert-lm-worker.js. A post-build plugin copies
 // them into docs/public/repl/ so bin/document.ts's build step (and `vitepress preview`) serves all 5 files.
 
@@ -26,15 +26,19 @@ const DOCS_DIR = resolve(BASE_DIR, 'docs')
 const OUT_DIR = resolve(DOCS_DIR, 'public', 'repl')
 const WASM_SRC_DIR = resolve(BASE_DIR, 'node_modules', '@litert-lm', 'core', 'wasm')
 
-// The 4 Emscripten glue + wasm assets the worker's runtime loads by relative URL.
+// The 8 Emscripten glue + wasm assets the worker's runtime loads by relative URL.
 const WASM_ASSETS = [
   'litertlm_wasm_internal.js',
   'litertlm_wasm_internal.wasm',
   'litertlm_wasm_compat_internal.js',
   'litertlm_wasm_compat_internal.wasm',
+  'litertlm_wasm_asyncify_internal.js',
+  'litertlm_wasm_asyncify_internal.wasm',
+  'litertlm_wasm_compat_asyncify_internal.js',
+  'litertlm_wasm_compat_asyncify_internal.wasm',
 ]
 
-/** Copy the 4 LiteRT wasm assets next to the emitted worker bundle after the build closes. */
+/** Copy the 8 LiteRT wasm assets next to the emitted worker bundle after the build closes. */
 function copyLitertWasmPlugin(): Plugin {
   return {
     name: 'copy-litert-wasm',

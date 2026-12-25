@@ -52,8 +52,21 @@ type SrtManager = {
     cwd?: string,
     options?: { commandId?: string }
   ): Promise<{ argv: string[]; env: Record<string, string> }>
-  getFsReadConfig(): { denyOnly: string[]; allowWithinDeny?: string[] }
-  getFsWriteConfig(): { allowOnly: string[]; denyWithinAllow: string[] }
+  getFsReadConfig(): {
+    denyOnly: string[]
+    allowWithinDeny?: string[]
+    literalDenyOnly?: string[]
+    literalAllowWithinDeny?: string[]
+    credentialDenyOnly?: string[]
+    ownAllowWithinDeny?: string[]
+    unlistableDenyDirs?: string[]
+  }
+  getFsWriteConfig(): {
+    allowOnly: string[]
+    denyWithinAllow: string[]
+    literalAllowOnly?: string[]
+    literalDenyWithinAllow?: string[]
+  }
   getNetworkRestrictionConfig(): {
     allowedHosts?: string[]
     deniedHosts?: string[]
@@ -605,7 +618,7 @@ export const srtEnforcer = async (options: SrtEnforcerOptions): Promise<SandboxP
       },
       mandatoryDeny: {
         form: platform === 'linux' ? 'expanded-paths' : 'glob',
-        entries: reproduceMandatoryDeny({
+        ...reproduceMandatoryDeny({
           cwd,
           allowGitConfig,
           platform,
@@ -625,13 +638,16 @@ export const srtEnforcer = async (options: SrtEnforcerOptions): Promise<SandboxP
   // (it is consulted per path) while the upstream import is not, so unless priming happens HERE the
   // synchronous fallback becomes the only path that ever runs in production — making the plan's
   // "deep-import the matcher, never port it" rule true on paper and false in fact.
-  await primeGlobMatcher([
-    ...derived.read.denyOnly,
-    ...derived.read.allowWithinDeny,
-    ...derived.write.allowOnly,
-    ...derived.write.denyWithinAllow,
-    ...derived.mandatoryDeny.entries,
-  ])
+  await primeGlobMatcher(
+    [
+      ...derived.read.denyOnly,
+      ...derived.read.allowWithinDeny,
+      ...derived.write.allowOnly,
+      ...derived.write.denyWithinAllow,
+      ...derived.mandatoryDeny.entries,
+    ],
+    platform === 'darwin'
+  )
   /**
    * PER-CALL ADMISSION plus the SRT argv wrap — the one path BOTH execution routes take.
    *
